@@ -127,6 +127,55 @@ conhecida pode estar `confirmed` ou `failed`, não só `pending`.
 ```
 - `status`: `ok` ou `syncing`.
 
+### `GET /blocks/latest` e `GET /blocks/{height}`
+```json
+{ "height": 1480, "hash": "<64 hex>", "previous": "<64 hex>", "timestamp": 1794700000,
+  "producer": "n1", "txRoot": "<64 hex>", "txs": ["<64 hex>", "..."] }
+```
+- `txs`: hashes das transações do bloco, na ordem em que foram aplicadas.
+- Altura desconhecida: 404 `BLOCK_NOT_FOUND`.
+
+## Bloco
+
+### Gênese
+Altura 0, `previous` com 64 zeros, `timestamp` 0, `producer` vazio, nenhuma transação. O
+estado inicial (saldos do gênese) é fixo e igual em todos os nós; não faz parte do bloco.
+
+### Hash do bloco
+SHA-256 dos bytes do cabeçalho, nesta ordem e sem separadores:
+
+| Campo | Bytes |
+|---|---|
+| `height` | 8, inteiro big-endian |
+| `previous` | 32 (o hash anterior em binário) |
+| `timestamp` | 8, inteiro big-endian com sinal |
+| tamanho de `producer` | 1 |
+| `producer` | o id em UTF-8, no máximo 64 bytes |
+| `txRoot` | 32 |
+
+As transações entram no hash só pela `txRoot`: mudar, tirar, acrescentar ou reordenar uma
+transação muda a raiz e, com ela, o hash do bloco.
+
+### Raiz Merkle (`txRoot`)
+- Folha: `SHA-256(0x00 ‖ hash da transação)`, com o hash da transação em binário (32 bytes).
+- Nó interno: `SHA-256(0x01 ‖ esquerda ‖ direita)`.
+- Cada nível junta as folhas duas a duas, na ordem do bloco; se sobra uma no fim, ela sobe
+  sem ser duplicada.
+- Bloco sem transações: `txRoot` = `SHA-256` de nenhum byte.
+- Os prefixos `0x00` e `0x01` impedem que um nó interno se passe por folha; não duplicar a
+  última folha impede que dois blocos diferentes tenham a mesma raiz.
+
+### Regras de um bloco válido
+1. `height` é a altura do último bloco mais 1, e `previous` é o hash dele.
+2. `timestamp` não é menor que o do bloco anterior.
+3. `producer` não é vazio e tem no máximo 64 bytes; no máximo 1000 transações.
+4. `txRoot` confere com as transações.
+5. Cada transação passa pela validação do envelope (seção "Ordem de validação no nó",
+   passos 1 a 4) e, aplicada na ordem, tem o nonce esperado. Saldo insuficiente não invalida
+   o bloco: a transação fica `failed` com `INSUFFICIENT_FUNDS` e o nonce é gasto.
+
+Se qualquer regra falhar, o bloco inteiro é recusado e o estado não muda.
+
 ## Códigos de erro
 | Código | HTTP | Significado |
 |---|---|---|
@@ -135,6 +184,7 @@ conhecida pode estar `confirmed` ou `failed`, não só `pending`.
 | INSUFFICIENT_FUNDS | 422 | Saldo insuficiente no estado confirmado |
 | INVALID_NONCE | 409 | Nonce já usado ou fora da janela aceita |
 | TX_NOT_FOUND | 404 | Hash de transação desconhecido |
+| BLOCK_NOT_FOUND | 404 | Altura de bloco ainda não existe |
 | SYNCING | 503 | Nó sincronizando |
 
 Clientes devem tolerar códigos novos (tratar como erro genérico), não falhar ao decodificá-los.

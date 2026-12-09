@@ -31,7 +31,8 @@ internal/config/     flags -id, -listen, -peers
 internal/wire/       framing (4 bytes + JSON) e envelope {type, payload} — ADR 0010
 internal/p2p/        conexões entre nós, hello, ping/pong, detector de falhas — ADR 0011
 internal/gossip/     (fase 4) difusão de transações e blocos
-internal/chain/      (fase 5) blocos, transações, raiz Merkle
+internal/chain/      transações (Verify), bloco, hash do cabeçalho e raiz Merkle — ADR 0015
+internal/ledger/     cadeia + estado + recibos: valida e aplica blocos, monta bloco
 internal/state/      contas, saldos, nonces e gênese — ADR 0014
 internal/consensus/  (fase 7) proponente, votos, quórum, rodadas
 internal/api/        servidor HTTP do contrato (por enquanto POST /tx e GET /health)
@@ -67,6 +68,13 @@ scripts/             rede-local.sh: sobe N nós no loopback
 - Nonce errado → `ErrInvalidNonce`, estado intacto. Saldo insuficiente → `Outcome` com
   `INSUFFICIENT_FUNDS`, nonce gasto. A soma dos saldos nunca muda.
 - `Clone` permite aplicar um bloco numa cópia e só trocar se ele inteiro for válido.
+
+## Ledger (o que as camadas de cima podem assumir)
+- `Append` valida o bloco inteiro (forma, encadeamento, horário, cada transação, nonces) numa
+  cópia do estado; recusado, nada muda. Não é seguro para uso concorrente.
+- `Build` monta um bloco válido a partir de candidatos em qualquer ordem: ordena os nonces de
+  cada conta, guarda os que vêm depois de um buraco e descarta os já confirmados.
+- `Receipt(hash)` diz em que bloco a transação entrou e se confirmou ou falhou.
 
 ## API HTTP (o que já existe)
 - `-api` escolhe o endereço (padrão `127.0.0.1:8081`, loopback como o `-listen`).
