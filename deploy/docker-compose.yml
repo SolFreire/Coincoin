@@ -1,0 +1,36 @@
+name: coincoin
+
+x-node: &node
+  build: ../node
+  image: coincoin-node:dev
+  cap_add:
+    - NET_ADMIN
+
+services:
+  n1:
+    <<: *node
+    hostname: n1
+    command: ["-id", "n1", "-listen", "0.0.0.0:7000", "-api", "0.0.0.0:8080",
+              "-peers", "n2@n2:7000,n3@n3:7000,n4@n4:7000"]
+    ports: ["127.0.0.1:8081:8080"]
+
+  n2:
+    <<: *node
+    hostname: n2
+    command: ["-id", "n2", "-listen", "0.0.0.0:7000", "-api", "0.0.0.0:8080",
+              "-peers", "n1@n1:7000,n3@n3:7000,n4@n4:7000"]
+    ports: ["127.0.0.1:8082:8080"]
+
+  n3:
+    <<: *node
+    hostname: n3
+    command: ["-id", "n3", "-listen", "0.0.0.0:7000", "-api", "0.0.0.0:8080",
+              "-peers", "n1@n1:7000,n2@n2:7000,n4@n4:7000"]
+    ports: ["127.0.0.1:8083:8080"]
+
+  n4:
+    <<: *node
+    hostname: n4
+    command: ["-id", "n4", "-listen", "0.0.0.0:7000", "-api", "0.0.0.0:8080",
+              "-peers", "n1@n1:7000,n2@n2:7000,n3@n3:7000"]
+    ports: ["127.0.0.1:8084:8080"]

@@ -26,6 +26,7 @@ bizantino (n = 4, f = 1, quórum 2f + 1) e atende o app pela API HTTP de `api/co
 ## Estrutura (alvo)
 ```
 cmd/coincoin-node/   binário: lê flags, liga as camadas, trata Ctrl+C
+cmd/coincoin-tx/     ferramenta de teste: assina uma transferência e envia ao POST /tx
 internal/config/     flags -id, -listen, -peers
 internal/wire/       framing (4 bytes + JSON) e envelope {type, payload} — ADR 0010
 internal/p2p/        conexões entre nós, hello, ping/pong, detector de falhas — ADR 0011
@@ -33,7 +34,7 @@ internal/gossip/     (fase 4) difusão de transações e blocos
 internal/chain/      (fase 5) blocos, transações, raiz Merkle
 internal/state/      (fase 5) contas, saldos, nonces
 internal/consensus/  (fase 7) proponente, votos, quórum, rodadas
-internal/api/        (fase 5) servidor HTTP do contrato
+internal/api/        servidor HTTP do contrato (por enquanto POST /tx e GET /health)
 scripts/             rede-local.sh: sobe N nós no loopback
 ```
 
@@ -59,7 +60,19 @@ scripts/             rede-local.sh: sobe N nós no loopback
 - Garantia: uma transação que está no pool de algum nó chega, em algum momento, a todo nó
   que fique conectado a ele (convergência eventual), desde que não seja descartada antes.
 
+## API HTTP (o que já existe)
+- `-api` escolhe o endereço (padrão `127.0.0.1:8081`, loopback como o `-listen`).
+- `POST /tx`: corpo limitado a 64 KiB; responde como `api/contrato.md` (202 nova, 200 já
+  conhecida, 400 `MALFORMED`, 422 `INVALID_SIGNATURE`). Ainda sem nonce nem saldo (fase 5):
+  toda transação aceita fica `pending`.
+- `GET /health`: `height` é 0 até existir cadeia.
+- O servidor tem prazos de leitura e escrita e encerra junto com o nó.
+
 ## Como rodar
 - Testes: `go test -race ./...` (de dentro de `node/`).
-- Rede local: `scripts/rede-local.sh` (4 nós) ou `scripts/rede-local.sh 3`.
+- Rede local: `scripts/rede-local.sh` (4 nós, API em 8081–8084) ou `scripts/rede-local.sh 3`.
+- Enviar transação: `go run ./cmd/coincoin-tx -node http://127.0.0.1:8081 -amount 10`.
+- Docker: `deploy/docker-compose.yml` (4 nós; dentro do contêiner o nó escuta em `0.0.0.0`,
+  e só a API é publicada no host, em `127.0.0.1:8081–8084`). A imagem roda como `nobody`;
+  o `iptables` do experimento roda com `docker compose exec -u root` e `cap_add: NET_ADMIN`.
 - Falhas: `pkill -9 -f 'coincoin-node -id n3'` (queda) e `pkill -STOP`/`-CONT` (par calado).

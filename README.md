@@ -8,9 +8,9 @@ desenvolvida como projeto da disciplina de Sistemas Distribuídos (IFCE).
 | Pasta | Conteúdo | Estado |
 |---|---|---|
 | `app/` | Cliente iOS em Swift/UIKit (carteira e cliente leve) | Funcionando com nó simulado (mock) |
-| `node/` | Nó validador em Go | Nós se conectam e detectam falhas; sem gossip nem cadeia ainda |
+| `node/` | Nó validador em Go | Malha com detector de falhas, gossip de transações e `POST /tx`; sem cadeia ainda |
 | `api/` | Contrato HTTP entre app e nó: a fonte da verdade | Rascunho |
-| `deploy/` | Docker Compose da rede de nós | Não iniciado |
+| `deploy/` | Docker Compose da rede de nós | 4 nós em contêineres e experimento de ligação cortada |
 | `experiments/` | Scripts e resultados dos experimentos de falha | Não iniciado |
 | `testvectors/` | Chave, payload e assinatura de referência (gerados pelo app) | Gerados; falta o nó conferir |
 | `docs/` | Relatório e registro de decisões | Em andamento |
@@ -44,4 +44,20 @@ Em outro terminal, para ver o detector de falhas agir:
 pkill -9 -f 'coincoin-node -id n3'      # n3 cai: os outros percebem na hora
 pkill -STOP -f 'coincoin-node -id n2'   # n2 congela: suspeito em ~3 s, derrubado em ~6 s
 pkill -CONT -f 'coincoin-node -id n2'   # n2 volta e é reconectado
+```
+
+Para enviar uma transação de teste (com a rede no ar):
+
+```bash
+go run ./cmd/coincoin-tx -node http://127.0.0.1:8081 -amount 10
+```
+
+## Rodar a rede no Docker
+
+Requer Docker (OrbStack, Docker Desktop ou Colima). De dentro de `deploy/`:
+
+```bash
+docker compose up -d --build   # 4 nós; API de cada um em 127.0.0.1:8081–8084
+./experimento-ligacao.sh       # corta n1↔n2 e mostra a transação chegando a n2 por outro nó
+docker compose down            # encerra
 ```
