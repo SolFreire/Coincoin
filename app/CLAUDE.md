@@ -47,6 +47,10 @@ Testes em `app/CoincoinTests/` (Swift Testing) e `app/CoincoinUITests/` (XCTest)
 
 ## Convenções
 - Códigos de erro da API são tratados pelo `code`, nunca pelo texto da mensagem.
-- Toda chamada de rede tem timeout explícito.
+- Toda chamada de rede tem timeout explícito (`HTTPNodeClient`: 5 s por padrão, total do pedido).
+- `HTTPNodeClient` separa o que certamente não chegou ao nó (`.unreachable`: conexão recusada,
+  host desconhecido) do que pode ter chegado (`.timedOut`, `.invalidResponse`: prazo, conexão
+  caída, 5xx, resposta fora do contrato). Só o primeiro permite concluir "não foi enviado".
+- Respostas 2xx também são conferidas: hash, endereço e cursor precisam bater com o pedido.
 - Testes de view model usam o mock com falhas e latência.
 - Rodar os testes antes de considerar uma tarefa concluída.

@@ -25,8 +25,8 @@ Fonte da verdade da comunicação entre o app e os nós. Rascunho: será refinad
 | GET | `/accounts/{address}/txs` | Transações da conta (enviadas e recebidas) |
 | GET | `/blocks/latest` | Último bloco confirmado |
 | GET | `/blocks/{height}` | Bloco por altura |
-| GET | `/contracts/{address}/state` | Estado de um contrato |
-| GET | `/peers` | Nós conhecidos |
+| GET | `/contracts/{address}/state` | Estado de um contrato (fase 9; ainda não existe) |
+| GET | `/peers` | Nós conhecidos (fase 10; ainda não existe: o app usa uma lista fixa) |
 | GET | `/health` | Status do nó e altura |
 
 ## Envelope de transação
@@ -209,8 +209,18 @@ Se qualquer regra falhar, o bloco inteiro é recusado e o estado não muda.
 | TX_NOT_FOUND | 404 | Hash de transação desconhecido |
 | BLOCK_NOT_FOUND | 404 | Altura de bloco ainda não existe |
 | SYNCING | 503 | Nó sincronizando |
+| INTERNAL | 500 | Erro interno do nó; o resultado de um `POST /tx` é desconhecido |
 
 Clientes devem tolerar códigos novos (tratar como erro genérico), não falhar ao decodificá-los.
+
+### O que o cliente conclui de cada falha
+- Não conseguiu conectar (recusado, host desconhecido, sem rede): o pedido **não** chegou ao
+  nó; pode tentar outro nó.
+- Prazo estourado, conexão caída no meio, 5xx ou resposta que não segue este contrato: o
+  pedido **pode** ter sido processado. Para `POST /tx`, o resultado é desconhecido: o cliente
+  reenvia os mesmos bytes (ao mesmo nó ou a outro) ou consulta `GET /tx/{hash}`.
+- Resposta 2xx que fala de outra coisa (outro hash, outro endereço) é tratada como resposta
+  inválida.
 
 ## Pedido de pagamento (QR code)
 Formato que uma carteira mostra para receber e outra lê para enviar. Não passa pelo nó.
