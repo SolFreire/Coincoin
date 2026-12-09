@@ -37,7 +37,8 @@ completa. Também:
 - **Corrupção no meio:** um registro ruim seguido de outros é corrupção, e o nó se recusa a
   subir.
 - **Gênese:** o arquivo `genesis` guarda a impressão dos saldos iniciais; dados de outro
-  gênese impedem a subida.
+  gênese impedem a subida. (Com o ADR 0019 o replay também recusaria, mas o arquivo dá uma
+  mensagem clara antes de ler a cadeia.)
 - **Trava:** `flock` no log; um segundo processo na mesma pasta não abre.
 - **Falha de escrita:** o arquivo volta ao tamanho anterior. Falha de `fsync` deixa o log
   inutilizável até reiniciar, porque depois dela não se sabe o que chegou ao disco.

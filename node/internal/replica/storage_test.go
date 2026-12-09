@@ -93,10 +93,26 @@ func TestReinicioRefazACadeiaDoDisco(t *testing.T) {
 
 func TestBlocoAdulteradoNoDiscoImpedeOInicio(t *testing.T) {
 	r, _, _ := newReplica(t, "n1")
-	forged := chain.NewBlock(chain.GenesisBlock(), "n1", 100, nil)
+	forged := chain.NewBlock(chain.GenesisBlock(state.DefaultGenesis().Fingerprint()), "n1", 100, nil)
 	forged.Height = 2
 
 	if err := r.Restore([]chain.Block{forged}, &failingStorage{}); err == nil || r.Height() != 0 {
 		t.Errorf("err = %v, altura %d; esperado recusar e ficar no gênese", err, r.Height())
+	}
+}
+
+func TestCadeiaDeOutroGeneseNaoERefeita(t *testing.T) {
+	r, _, pool := newReplica(t, "n1")
+	pool.txs = []chain.Tx{faucetTx(t, 10, 0)}
+	r.Produce()
+	block, _ := r.Block(1)
+
+	empty := state.Genesis{Allocations: map[string]uint64{}}
+	other, err := New("n1", "n1", empty, &fakeTransport{}, &fakePool{}, DefaultOptions(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Restore([]chain.Block{block}, &failingStorage{}); err == nil || other.Height() != 0 {
+		t.Errorf("err = %v, altura %d; esperado recusar", err, other.Height())
 	}
 }

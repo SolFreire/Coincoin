@@ -5,15 +5,16 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SolFreire/Coincoin/node/internal/chain"
 )
 
-const testGenesis = "genese-de-teste"
+var testGenesis = strings.Repeat("e", 64)
 
 func blocks(n int) []chain.Block {
-	previous := chain.GenesisBlock()
+	previous := chain.GenesisBlock(testGenesis)
 	var out []chain.Block
 	for i := range n {
 		block := chain.NewBlock(previous, "n1", int64(100+i), nil)

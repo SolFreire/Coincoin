@@ -169,3 +169,28 @@ func TestMesmoBlocoDuasVezesERecusado(t *testing.T) {
 		t.Error("o bloco foi aplicado duas vezes")
 	}
 }
+
+func TestOutroGeneseRecusaOsBlocosDestaCadeia(t *testing.T) {
+	ours := newLedger(t)
+	block := ours.Build("n1", 100, []chain.Tx{faucet(t).tx(t, 10, 0)})
+	if err := ours.Append(block); err != nil {
+		t.Fatal(err)
+	}
+
+	richer := state.DefaultGenesis()
+	richer.Allocations[state.FaucetAddress()]++
+	theirs, err := New(richer)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if ours.hashes[0] == theirs.hashes[0] {
+		t.Fatal("gêneses diferentes têm o mesmo bloco 0")
+	}
+	if err := theirs.Append(block); !errors.Is(err, chain.ErrInvalidBlock) {
+		t.Errorf("erro = %v; esperado recusar o bloco 1 de outra cadeia", err)
+	}
+	if theirs.Height() != 0 {
+		t.Error("aplicou bloco de outro gênese")
+	}
+}

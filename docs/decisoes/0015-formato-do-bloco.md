@@ -25,6 +25,7 @@ como saber, sem reaplicar tudo, que as transações dele não foram trocadas?
 - Raiz Merkle com prefixo `0x00` nas folhas e `0x01` nos nós internos, sem duplicar a última
   folha quando sobra uma (difere do Bitcoin de propósito).
 - Gênese: altura 0, anterior com 64 zeros, sem transações; o estado inicial fica fora do bloco.
+  (Alterado pelo ADR 0019: o anterior do gênese passa a ser a impressão dos saldos iniciais.)
 - Um bloco é validado inteiro numa cópia do estado (`state.Clone`) e só então substitui o
   estado. Até 1000 transações por bloco.
 - Bloco e Merkle em `node/internal/chain`; cadeia + estado + recibos em `node/internal/ledger`

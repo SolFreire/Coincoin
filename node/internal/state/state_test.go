@@ -245,3 +245,12 @@ func TestImpressaoDoGeneseMudaComOsSaldos(t *testing.T) {
 		t.Error("saldos diferentes têm a mesma impressão")
 	}
 }
+
+func TestImpressaoSegueOFormatoDoContrato(t *testing.T) {
+	genesis := Genesis{Allocations: map[string]uint64{"bb": 2, "aa": 1_000_000}}
+	digest := sha256.Sum256([]byte("aa 1000000\nbb 2\n"))
+
+	if got, want := genesis.Fingerprint(), fmt.Sprintf("%x", digest); got != want {
+		t.Errorf("impressão = %s; esperado %s", got, want)
+	}
+}

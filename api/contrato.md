@@ -152,8 +152,17 @@ conhecida pode estar `confirmed` ou `failed`, não só `pending`.
 ## Bloco
 
 ### Gênese
-Altura 0, `previous` com 64 zeros, `timestamp` 0, `producer` vazio, nenhuma transação. O
-estado inicial (saldos do gênese) é fixo e igual em todos os nós; não faz parte do bloco.
+Altura 0, `timestamp` 0, `producer` vazio, nenhuma transação. O `previous` do gênese é a
+**impressão dos saldos iniciais**:
+
+- uma linha por conta, `<endereço> <saldo>\n`, com o endereço em hex minúsculo e o saldo em
+  decimal, sem zeros à esquerda;
+- linhas em ordem crescente de endereço;
+- `previous` = SHA-256 desse texto em UTF-8, em hex minúsculo.
+
+Os saldos não viram transações, mas entram no hash do bloco 0 por esse campo, e daí em todos
+os blocos seguintes. Um nó com outros saldos iniciais tem outro bloco 0 e recusa o bloco 1
+dos demais ("não encadeia"), em vez de aceitar os mesmos blocos e chegar a outros saldos.
 
 ### Hash do bloco
 SHA-256 dos bytes do cabeçalho, nesta ordem e sem separadores:

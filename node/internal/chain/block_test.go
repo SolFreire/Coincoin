@@ -4,8 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"testing"
 )
+
+var zeroHash = strings.Repeat("0", 64)
 
 func hashOf(text string) string {
 	digest := sha256.Sum256([]byte(text))
@@ -64,7 +67,7 @@ func TestRaizMudaComQualquerAlteracao(t *testing.T) {
 }
 
 func TestHashDoBlocoCobreTodoOCabecalho(t *testing.T) {
-	block := NewBlock(GenesisBlock(), "n1", 1_800_000_000, nil)
+	block := NewBlock(GenesisBlock(zeroHash), "n1", 1_800_000_000, nil)
 	original := block.Hash()
 
 	changes := map[string]func(*Block){
@@ -87,7 +90,7 @@ func TestHashDoBlocoCobreTodoOCabecalho(t *testing.T) {
 }
 
 func TestFormaDoBlocoEConferida(t *testing.T) {
-	valid := NewBlock(GenesisBlock(), "n1", 1, nil)
+	valid := NewBlock(GenesisBlock(zeroHash), "n1", 1, nil)
 	if err := valid.CheckShape(); err != nil {
 		t.Fatalf("bloco válido recusado: %v", err)
 	}

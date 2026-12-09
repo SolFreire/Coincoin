@@ -35,7 +35,7 @@ func New(genesis state.Genesis) (*Ledger, error) {
 	if err != nil {
 		return nil, err
 	}
-	block := chain.GenesisBlock()
+	block := chain.GenesisBlock(genesis.Fingerprint())
 	return &Ledger{
 		blocks:    []chain.Block{block},
 		hashes:    []string{block.Hash()},

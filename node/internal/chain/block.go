@@ -14,10 +14,7 @@ const (
 	MaxProducerSize = 64
 )
 
-var (
-	ErrInvalidBlock = errors.New("bloco inválido")
-	zeroHash        = strings.Repeat("0", 64)
-)
+var ErrInvalidBlock = errors.New("bloco inválido")
 
 type Block struct {
 	Height    uint64     `json:"height"`
@@ -28,8 +25,8 @@ type Block struct {
 	Txs       []Envelope `json:"txs"`
 }
 
-func GenesisBlock() Block {
-	return Block{Previous: zeroHash, TxRoot: MerkleRoot(nil)}
+func GenesisBlock(initialState string) Block {
+	return Block{Previous: initialState, TxRoot: MerkleRoot(nil)}
 }
 
 func NewBlock(previous Block, producer string, timestamp int64, txs []Envelope) Block {

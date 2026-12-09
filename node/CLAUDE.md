@@ -77,6 +77,8 @@ scripts/             rede-local.sh: sobe N nós no loopback
   cópia do estado; recusado, nada muda. Não é seguro para uso concorrente.
 - `Build` monta um bloco válido a partir de candidatos em qualquer ordem: ordena os nonces de
   cada conta, guarda os que vêm depois de um buraco e descarta os já confirmados.
+- O bloco 0 tem como `previous` a impressão dos saldos iniciais (`Genesis.Fingerprint()`):
+  outro gênese, outra cadeia. ADR 0019.
 - `Receipt(hash)` diz em que bloco a transação entrou e se confirmou ou falhou.
 - `History(endereço, before, limit)` lista as confirmadas da conta, da mais nova para a mais
   antiga, sem cortar um bloco ao meio (a página pode passar de `limit`).
