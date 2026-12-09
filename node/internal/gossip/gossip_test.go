@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/SolFreire/Coincoin/node/internal/chain"
 	"github.com/SolFreire/Coincoin/node/internal/p2p"
@@ -103,7 +104,7 @@ func asMessage(t *testing.T, from string, envelope chain.Envelope) p2p.Envelope 
 
 func TestTransacaoLocalVaiParaTodosOsPares(t *testing.T) {
 	transport := &fakeTransport{peers: []string{"n2", "n3", "n4"}}
-	g := New(transport, DefaultMaxPool, quiet())
+	g := New(transport, DefaultOptions(), quiet())
 
 	tx, err := g.Submit(newSigner(t).transfer(t, 10, 0))
 	if err != nil {
@@ -120,7 +121,7 @@ func TestTransacaoLocalVaiParaTodosOsPares(t *testing.T) {
 
 func TestTransacaoRecebidaERepassadaMenosParaQuemMandou(t *testing.T) {
 	transport := &fakeTransport{peers: []string{"n1", "n3", "n4"}}
-	g := New(transport, DefaultMaxPool, quiet())
+	g := New(transport, DefaultOptions(), quiet())
 
 	g.handle(asMessage(t, "n1", newSigner(t).transfer(t, 10, 0)))
 
@@ -131,7 +132,7 @@ func TestTransacaoRecebidaERepassadaMenosParaQuemMandou(t *testing.T) {
 
 func TestDuplicadaNaoERepassadaDeNovo(t *testing.T) {
 	transport := &fakeTransport{peers: []string{"n1", "n2", "n4"}}
-	g := New(transport, DefaultMaxPool, quiet())
+	g := New(transport, DefaultOptions(), quiet())
 	envelope := newSigner(t).transfer(t, 10, 0)
 
 	g.handle(asMessage(t, "n1", envelope))
@@ -148,7 +149,7 @@ func TestDuplicadaNaoERepassadaDeNovo(t *testing.T) {
 
 func TestInvalidaNaoERepassadaNemGuardada(t *testing.T) {
 	transport := &fakeTransport{peers: []string{"n1", "n3"}}
-	g := New(transport, DefaultMaxPool, quiet())
+	g := New(transport, DefaultOptions(), quiet())
 	forged := newSigner(t).transfer(t, 10, 0)
 	forged.Signature = newSigner(t).transfer(t, 10, 0).Signature
 
@@ -164,7 +165,7 @@ func TestInvalidaNaoERepassadaNemGuardada(t *testing.T) {
 
 func TestVersaoFalsificadaNaoBloqueiaAVerdadeira(t *testing.T) {
 	transport := &fakeTransport{peers: []string{"n1", "n2", "n3"}}
-	g := New(transport, DefaultMaxPool, quiet())
+	g := New(transport, DefaultOptions(), quiet())
 	alice := newSigner(t)
 	genuine := alice.transfer(t, 10, 0)
 	forged := genuine
@@ -183,7 +184,7 @@ func TestVersaoFalsificadaNaoBloqueiaAVerdadeira(t *testing.T) {
 
 func TestValorZeroNaoSeEspalha(t *testing.T) {
 	transport := &fakeTransport{peers: []string{"n1", "n3"}}
-	g := New(transport, DefaultMaxPool, quiet())
+	g := New(transport, DefaultOptions(), quiet())
 
 	g.handle(asMessage(t, "n1", newSigner(t).transfer(t, 0, 0)))
 
@@ -194,7 +195,7 @@ func TestValorZeroNaoSeEspalha(t *testing.T) {
 
 func TestLixoNaMensagemEIgnorado(t *testing.T) {
 	transport := &fakeTransport{peers: []string{"n1", "n3"}}
-	g := New(transport, DefaultMaxPool, quiet())
+	g := New(transport, DefaultOptions(), quiet())
 
 	g.handle(p2p.Envelope{From: "n1", Message: wire.Message{Type: TypeTx, Payload: []byte(`{"payload":"não é base64"}`)}})
 	g.handle(p2p.Envelope{From: "n1", Message: wire.Message{Type: "outro"}})
@@ -206,7 +207,7 @@ func TestLixoNaMensagemEIgnorado(t *testing.T) {
 
 func TestPoolTemLimiteEDescartaAMaisAntiga(t *testing.T) {
 	transport := &fakeTransport{}
-	g := New(transport, 2, quiet())
+	g := New(transport, Options{MaxPool: 2, MaxInventory: 500, CheckInterval: time.Second, InventoryInterval: time.Second}, quiet())
 	alice := newSigner(t)
 
 	first, _ := g.Submit(alice.transfer(t, 1, 0))
@@ -219,5 +220,118 @@ func TestPoolTemLimiteEDescartaAMaisAntiga(t *testing.T) {
 	pending := g.Pending()
 	if len(pending) != 2 || pending[0].Hash != second.Hash || pending[1].Hash != third.Hash {
 		t.Errorf("pool = %v", pending)
+	}
+}
+
+func hashes(t *testing.T, kind string, list ...string) wire.Message {
+	t.Helper()
+	payload, err := json.Marshal(hashList{Hashes: list})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wire.Message{Type: kind, Payload: payload}
+}
+
+func (f *fakeTransport) messages(kind string) []sentMessage {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var found []sentMessage
+	for _, s := range f.sent {
+		if s.message.Type == kind {
+			found = append(found, s)
+		}
+	}
+	return found
+}
+
+func TestInventarioPedeSoOQueFalta(t *testing.T) {
+	transport := &fakeTransport{peers: []string{"n1"}}
+	g := New(transport, DefaultOptions(), quiet())
+	known, _ := g.Submit(newSigner(t).transfer(t, 10, 0))
+	unknown := chain.HashOf([]byte("outra transação"))
+
+	g.handle(p2p.Envelope{From: "n1", Message: hashes(t, TypeInv, known.Hash, unknown)})
+
+	requests := transport.messages(TypeGetData)
+	if len(requests) != 1 || requests[0].to != "n1" {
+		t.Fatalf("pedidos = %+v", requests)
+	}
+	var asked hashList
+	json.Unmarshal(requests[0].message.Payload, &asked)
+	if !slices.Equal(asked.Hashes, []string{unknown}) {
+		t.Errorf("pediu %v; deveria pedir só a que falta", asked.Hashes)
+	}
+}
+
+func TestInventarioCompletoNaoPedeNada(t *testing.T) {
+	transport := &fakeTransport{peers: []string{"n1"}}
+	g := New(transport, DefaultOptions(), quiet())
+	known, _ := g.Submit(newSigner(t).transfer(t, 10, 0))
+
+	g.handle(p2p.Envelope{From: "n1", Message: hashes(t, TypeInv, known.Hash)})
+
+	if len(transport.messages(TypeGetData)) != 0 {
+		t.Error("pediu uma transação que já tinha")
+	}
+}
+
+func TestPedidoDevolveSoOQueTem(t *testing.T) {
+	transport := &fakeTransport{peers: []string{"n1"}}
+	g := New(transport, DefaultOptions(), quiet())
+	known, _ := g.Submit(newSigner(t).transfer(t, 10, 0))
+	transport.sent = nil
+
+	g.handle(p2p.Envelope{From: "n1", Message: hashes(t, TypeGetData, known.Hash, chain.HashOf([]byte("não tenho")))})
+
+	sent := transport.messages(TypeTx)
+	if len(sent) != 1 || sent[0].to != "n1" {
+		t.Fatalf("enviadas = %+v", sent)
+	}
+	var envelope chain.Envelope
+	json.Unmarshal(sent[0].message.Payload, &envelope)
+	if chain.HashOf(envelope.Payload) != known.Hash {
+		t.Error("enviou a transação errada")
+	}
+}
+
+func TestListaDeHashesSuspeitaEIgnorada(t *testing.T) {
+	transport := &fakeTransport{peers: []string{"n1"}}
+	options := DefaultOptions()
+	options.MaxInventory = 2
+	g := New(transport, options, quiet())
+	h := func(s string) string { return chain.HashOf([]byte(s)) }
+
+	cases := map[string]wire.Message{
+		"grande demais":  hashes(t, TypeInv, h("a"), h("b"), h("c")),
+		"hash inválido":  hashes(t, TypeInv, "não é hash"),
+		"hash maiúsculo": hashes(t, TypeInv, "AB"+h("a")[2:]),
+		"não é JSON":     {Type: TypeInv, Payload: []byte("lixo")},
+	}
+	for name, message := range cases {
+		t.Run(name, func(t *testing.T) {
+			g.handle(p2p.Envelope{From: "n1", Message: message})
+			if len(transport.messages(TypeGetData)) != 0 {
+				t.Error("uma lista suspeita gerou pedido")
+			}
+		})
+	}
+}
+
+func TestAnuncioDivideOInventarioEmPartes(t *testing.T) {
+	transport := &fakeTransport{peers: []string{"n1"}}
+	options := DefaultOptions()
+	options.MaxInventory = 2
+	g := New(transport, options, quiet())
+	alice := newSigner(t)
+	for nonce := range uint64(5) {
+		g.Submit(alice.transfer(t, 1, nonce))
+	}
+	transport.sent = nil
+
+	g.announce("n1")
+
+	parts := transport.messages(TypeInv)
+	if len(parts) != 3 {
+		t.Fatalf("%d mensagens inv; 5 hashes em partes de 2 deveriam dar 3", len(parts))
 	}
 }

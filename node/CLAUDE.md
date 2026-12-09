@@ -51,9 +51,13 @@ scripts/             rede-local.sh: sobe N nós no loopback
 - Uma transação só é guardada e repassada depois de `chain.Verify`; inválidas morrem no
   primeiro nó que as recebe, e **não** são lembradas (para não bloquear a versão verdadeira).
 - Cada nó repassa cada transação uma vez, a todos os pares conectados menos quem a enviou.
-- O pool tem limite (`DefaultMaxPool`); cheio, descarta a mais antiga.
+- O pool tem limite (`Options.MaxPool`); cheio, descarta a mais antiga.
 - `Submit` é a entrada de transações locais (a API HTTP da fase 5 vai usá-la).
-- Ainda sem antientropia: o que um par perdeu durante uma queda não é recuperado (G3).
+- Antientropia (ADR 0013): ao ver um par conectar, e a cada `InventoryInterval`, o nó manda
+  `inv` com os hashes do pool; o par responde `getdata` com os que faltam e recebe `tx`.
+  Listas têm no máximo `MaxInventory` hashes; listas maiores ou malformadas são ignoradas.
+- Garantia: uma transação que está no pool de algum nó chega, em algum momento, a todo nó
+  que fique conectado a ele (convergência eventual), desde que não seja descartada antes.
 
 ## Como rodar
 - Testes: `go test -race ./...` (de dentro de `node/`).

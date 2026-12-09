@@ -48,7 +48,7 @@ func startNetwork(t *testing.T, links map[string][]string) map[string]*Gossip {
 		if err != nil {
 			t.Fatal(err)
 		}
-		g := New(network, DefaultMaxPool, quiet())
+		g := New(network, fastGossip(), quiet())
 		nodes[id] = g
 		networks[id] = network
 		go g.Run(ctx, network.Inbox())
@@ -118,4 +118,45 @@ func TestTransacaoAtravessaQuemNaoTemLigacaoDireta(t *testing.T) {
 	}
 
 	eventually(t, "n4 recebe pela corrente n1→n2→n3→n4", func() bool { return nodes["n4"].Has(tx.Hash) })
+}
+
+func fastGossip() Options {
+	return Options{
+		MaxPool:           DefaultOptions().MaxPool,
+		MaxInventory:      DefaultOptions().MaxInventory,
+		CheckInterval:     20 * time.Millisecond,
+		InventoryInterval: 200 * time.Millisecond,
+	}
+}
+
+func TestNoQueVoltaRecebeOQuePerdeu(t *testing.T) {
+	ln1, _ := net.Listen("tcp", "127.0.0.1:0")
+	ln2, _ := net.Listen("tcp", "127.0.0.1:0")
+	address2 := ln2.Addr().String()
+	ln2.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cfg1 := config.Config{ID: "n1", Listen: ln1.Addr().String(), Peers: []config.Peer{{ID: "n2", Address: address2}}}
+	network1, _ := p2p.New(cfg1, fastOptions(), quiet())
+	g1 := New(network1, fastGossip(), quiet())
+	go g1.Run(ctx, network1.Inbox())
+	go network1.Serve(ctx, ln1)
+
+	tx, err := g1.Submit(newSigner(t).transfer(t, 10, 0))
+	if err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+
+	ln2, err = net.Listen("tcp", address2)
+	if err != nil {
+		t.Fatalf("reabrir a porta de n2: %v", err)
+	}
+	cfg2 := config.Config{ID: "n2", Listen: address2, Peers: []config.Peer{{ID: "n1", Address: ln1.Addr().String()}}}
+	network2, _ := p2p.New(cfg2, fastOptions(), quiet())
+	g2 := New(network2, fastGossip(), quiet())
+	go g2.Run(ctx, network2.Inbox())
+	go network2.Serve(ctx, ln2)
+
+	eventually(t, "n2, que estava fora do ar, recebe a transação", func() bool { return g2.Has(tx.Hash) })
 }

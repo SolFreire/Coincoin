@@ -31,7 +31,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	txs := gossip.New(network, gossip.DefaultMaxPool, logger)
+	txs := gossip.New(network, gossip.DefaultOptions(), logger)
 	go txs.Run(ctx, network.Inbox())
 
 	logger.Info("nó iniciado", "listen", cfg.Listen, "peers", len(cfg.Peers))

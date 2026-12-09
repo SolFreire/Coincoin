@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/SolFreire/Coincoin/node/internal/chain"
 	"github.com/SolFreire/Coincoin/node/internal/p2p"
@@ -14,11 +14,28 @@ import (
 )
 
 const (
-	TypeTx         = "tx"
-	DefaultMaxPool = 10_000
+	TypeTx      = "tx"
+	TypeInv     = "inv"
+	TypeGetData = "getdata"
 )
 
 var ErrDuplicate = errors.New("transação já conhecida")
+
+type Options struct {
+	MaxPool           int
+	MaxInventory      int
+	CheckInterval     time.Duration
+	InventoryInterval time.Duration
+}
+
+func DefaultOptions() Options {
+	return Options{
+		MaxPool:           10_000,
+		MaxInventory:      500,
+		CheckInterval:     time.Second,
+		InventoryInterval: 10 * time.Second,
+	}
+}
 
 type Transport interface {
 	Send(peerID string, message wire.Message) error
@@ -27,22 +44,26 @@ type Transport interface {
 
 type Gossip struct {
 	transport Transport
+	options   Options
 	logger    *slog.Logger
-	maxPool   int
 
 	mu    sync.Mutex
 	pool  map[string]chain.Tx
 	order []string
 }
 
-func New(transport Transport, maxPool int, logger *slog.Logger) *Gossip {
+type hashList struct {
+	Hashes []string `json:"hashes"`
+}
+
+func New(transport Transport, options Options, logger *slog.Logger) *Gossip {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Gossip{
 		transport: transport,
+		options:   options,
 		logger:    logger,
-		maxPool:   maxPool,
 		pool:      make(map[string]chain.Tx),
 	}
 }
@@ -57,6 +78,11 @@ func (g *Gossip) Submit(envelope chain.Envelope) (chain.Tx, error) {
 }
 
 func (g *Gossip) Run(ctx context.Context, inbox <-chan p2p.Envelope) {
+	check := time.NewTicker(g.options.CheckInterval)
+	defer check.Stop()
+	connected := map[string]bool{}
+	lastFull := time.Now()
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -66,6 +92,22 @@ func (g *Gossip) Run(ctx context.Context, inbox <-chan p2p.Envelope) {
 				return
 			}
 			g.handle(received)
+		case <-check.C:
+			full := time.Since(lastFull) >= g.options.InventoryInterval
+			if full {
+				lastFull = time.Now()
+			}
+			current := map[string]bool{}
+			for _, status := range g.transport.Peers() {
+				if status.State == p2p.Disconnected {
+					continue
+				}
+				current[status.ID] = true
+				if full || !connected[status.ID] {
+					g.announce(status.ID)
+				}
+			}
+			connected = current
 		}
 	}
 }
@@ -88,10 +130,19 @@ func (g *Gossip) Has(hash string) bool {
 }
 
 func (g *Gossip) handle(received p2p.Envelope) {
-	if received.Message.Type != TypeTx {
+	switch received.Message.Type {
+	case TypeTx:
+		g.handleTx(received)
+	case TypeInv:
+		g.handleInv(received)
+	case TypeGetData:
+		g.handleGetData(received)
+	default:
 		g.logger.Debug("mensagem ignorada pelo gossip", "de", received.From, "tipo", received.Message.Type)
-		return
 	}
+}
+
+func (g *Gossip) handleTx(received p2p.Envelope) {
 	var envelope chain.Envelope
 	if err := json.Unmarshal(received.Message.Payload, &envelope); err != nil {
 		g.logger.Warn("transação ilegível recebida", "de", received.From, "erro", err)
@@ -110,6 +161,80 @@ func (g *Gossip) handle(received p2p.Envelope) {
 	g.forward(tx, received.From)
 }
 
+func (g *Gossip) handleInv(received p2p.Envelope) {
+	hashes, ok := g.readHashes(received)
+	if !ok {
+		return
+	}
+	var missing []string
+	for _, hash := range hashes {
+		if !g.Has(hash) {
+			missing = append(missing, hash)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	g.logger.Info("pedindo transações que faltam", "par", received.From, "quantidade", len(missing))
+	g.sendHashes(received.From, TypeGetData, missing)
+}
+
+func (g *Gossip) handleGetData(received p2p.Envelope) {
+	hashes, ok := g.readHashes(received)
+	if !ok {
+		return
+	}
+	for _, hash := range hashes {
+		g.mu.Lock()
+		tx, found := g.pool[hash]
+		g.mu.Unlock()
+		if found {
+			g.sendTx(received.From, tx)
+		}
+	}
+}
+
+func (g *Gossip) readHashes(received p2p.Envelope) ([]string, bool) {
+	var list hashList
+	if err := json.Unmarshal(received.Message.Payload, &list); err != nil {
+		g.logger.Warn("lista de hashes ilegível", "de", received.From, "tipo", received.Message.Type)
+		return nil, false
+	}
+	if len(list.Hashes) > g.options.MaxInventory {
+		g.logger.Warn("lista de hashes grande demais", "de", received.From, "quantidade", len(list.Hashes))
+		return nil, false
+	}
+	for _, hash := range list.Hashes {
+		if !isHash(hash) {
+			g.logger.Warn("hash inválido na lista", "de", received.From)
+			return nil, false
+		}
+	}
+	return list.Hashes, true
+}
+
+func (g *Gossip) announce(peerID string) {
+	g.mu.Lock()
+	hashes := make([]string, len(g.order))
+	copy(hashes, g.order)
+	g.mu.Unlock()
+
+	for start := 0; start < len(hashes); start += g.options.MaxInventory {
+		end := min(start+g.options.MaxInventory, len(hashes))
+		g.sendHashes(peerID, TypeInv, hashes[start:end])
+	}
+}
+
+func (g *Gossip) sendHashes(peerID, kind string, hashes []string) {
+	payload, err := json.Marshal(hashList{Hashes: hashes})
+	if err != nil {
+		return
+	}
+	if err := g.transport.Send(peerID, wire.Message{Type: kind, Payload: payload}); err != nil {
+		g.logger.Debug("envio falhou", "par", peerID, "tipo", kind, "erro", err)
+	}
+}
+
 func (g *Gossip) accept(envelope chain.Envelope) (chain.Tx, error) {
 	if g.Has(chain.HashOf(envelope.Payload)) {
 		return chain.Tx{}, ErrDuplicate
@@ -124,7 +249,7 @@ func (g *Gossip) accept(envelope chain.Envelope) (chain.Tx, error) {
 	if _, ok := g.pool[tx.Hash]; ok {
 		return chain.Tx{}, ErrDuplicate
 	}
-	if len(g.order) >= g.maxPool {
+	if len(g.order) >= g.options.MaxPool {
 		oldest := g.order[0]
 		g.order = g.order[1:]
 		delete(g.pool, oldest)
@@ -135,18 +260,33 @@ func (g *Gossip) accept(envelope chain.Envelope) (chain.Tx, error) {
 }
 
 func (g *Gossip) forward(tx chain.Tx, except string) {
+	for _, status := range g.transport.Peers() {
+		if status.ID == except || status.State == p2p.Disconnected {
+			continue
+		}
+		g.sendTx(status.ID, tx)
+	}
+}
+
+func (g *Gossip) sendTx(peerID string, tx chain.Tx) {
 	payload, err := json.Marshal(tx.Envelope)
 	if err != nil {
 		g.logger.Error("não foi possível codificar a transação", "hash", tx.Hash, "erro", err)
 		return
 	}
-	message := wire.Message{Type: TypeTx, Payload: payload}
-	for _, status := range g.transport.Peers() {
-		if status.ID == except || status.State == p2p.Disconnected {
-			continue
-		}
-		if err := g.transport.Send(status.ID, message); err != nil {
-			g.logger.Debug("repasse falhou", "par", status.ID, "hash", tx.Hash, "erro", fmt.Sprint(err))
+	if err := g.transport.Send(peerID, wire.Message{Type: TypeTx, Payload: payload}); err != nil {
+		g.logger.Debug("repasse falhou", "par", peerID, "hash", tx.Hash, "erro", err)
+	}
+}
+
+func isHash(text string) bool {
+	if len(text) != 64 {
+		return false
+	}
+	for _, r := range text {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
 		}
 	}
+	return true
 }
