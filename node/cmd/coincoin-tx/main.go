@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -16,14 +15,15 @@ import (
 	"time"
 
 	"github.com/SolFreire/Coincoin/node/internal/chain"
+	"github.com/SolFreire/Coincoin/node/internal/state"
 )
 
 func main() {
 	node := flag.String("node", "http://127.0.0.1:8081", "URL da API do nó")
-	seed := flag.String("seed", "coincoin/testvectors/alice", "semente da chave de TESTE (pública de propósito)")
+	seed := flag.String("seed", state.FaucetSeed, "semente da chave de TESTE (pública de propósito); padrão: a torneira do gênese")
 	to := flag.String("to", "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0", "endereço de destino")
 	amount := flag.Uint64("amount", 1, "valor em CC")
-	nonce := flag.Uint64("nonce", uint64(time.Now().UnixNano()), "nonce (por padrão, um número novo a cada execução)")
+	nonce := flag.Uint64("nonce", 0, "nonce: o próximo da conta (0, 1, 2…), senão o bloco não aceita")
 	flag.Parse()
 
 	if err := run(*node, *seed, *to, *amount, *nonce); err != nil {
@@ -33,8 +33,7 @@ func main() {
 }
 
 func run(node, seed, to string, amount, nonce uint64) error {
-	digestOfSeed := sha256.Sum256([]byte(seed))
-	key, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), digestOfSeed[:])
+	key, err := state.KeyFromSeed(seed)
 	if err != nil {
 		return fmt.Errorf("chave da semente: %w", err)
 	}

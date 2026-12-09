@@ -335,3 +335,34 @@ func TestAnuncioDivideOInventarioEmPartes(t *testing.T) {
 		t.Fatalf("%d mensagens inv; 5 hashes em partes de 2 deveriam dar 3", len(parts))
 	}
 }
+
+func TestRemoverTiraDoPoolSemMexerNoResto(t *testing.T) {
+	g := New(&fakeTransport{}, DefaultOptions(), quiet())
+	alice := newSigner(t)
+	first, _ := g.Submit(alice.transfer(t, 1, 0))
+	second, _ := g.Submit(alice.transfer(t, 1, 1))
+
+	g.Remove(first.Hash)
+
+	if g.Has(first.Hash) || !g.Has(second.Hash) || len(g.Pending()) != 1 {
+		t.Errorf("pool = %v", g.Pending())
+	}
+}
+
+func TestTransacaoJaConfirmadaNaoVoltaAoPool(t *testing.T) {
+	transport := &fakeTransport{peers: []string{"n1", "n3"}}
+	g := New(transport, DefaultOptions(), quiet())
+	envelope := newSigner(t).transfer(t, 1, 0)
+	confirmed := chain.HashOf(envelope.Payload)
+	g.SetSettled(func(hash string) bool { return hash == confirmed })
+
+	g.handle(asMessage(t, "n1", envelope))
+	_, err := g.Submit(envelope)
+
+	if g.Has(confirmed) || len(transport.recipients()) != 0 {
+		t.Error("uma transação já num bloco voltou a circular")
+	}
+	if !errors.Is(err, ErrSettled) {
+		t.Errorf("Submit = %v; esperado ErrSettled", err)
+	}
+}

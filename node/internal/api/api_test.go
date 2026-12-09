@@ -16,6 +16,10 @@ import (
 	"github.com/SolFreire/Coincoin/node/internal/wire"
 )
 
+type fixedHeight uint64
+
+func (h fixedHeight) Height() uint64 { return uint64(h) }
+
 type noPeers struct{}
 
 func (noPeers) Send(string, wire.Message) error { return nil }
@@ -24,7 +28,7 @@ func (noPeers) Peers() []p2p.PeerStatus         { return nil }
 func newServer() *httptest.Server {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	txs := gossip.New(noPeers{}, gossip.DefaultOptions(), logger)
-	return httptest.NewServer(New("n1", txs, logger).Handler())
+	return httptest.NewServer(New("n1", txs, fixedHeight(0), logger).Handler())
 }
 
 type vectorCase struct {

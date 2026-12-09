@@ -19,9 +19,14 @@ type Submitter interface {
 	Submit(envelope chain.Envelope) (chain.Tx, error)
 }
 
+type Chain interface {
+	Height() uint64
+}
+
 type Server struct {
 	nodeID string
 	txs    Submitter
+	chain  Chain
 	logger *slog.Logger
 }
 
@@ -45,11 +50,11 @@ type errorBody struct {
 	} `json:"error"`
 }
 
-func New(nodeID string, txs Submitter, logger *slog.Logger) *Server {
+func New(nodeID string, txs Submitter, chain Chain, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Server{nodeID: nodeID, txs: txs, logger: logger}
+	return &Server{nodeID: nodeID, txs: txs, chain: chain, logger: logger}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -97,7 +102,7 @@ func (s *Server) postTx(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		s.logger.Info("transação recebida pela API", "hash", tx.Hash)
 		writeJSON(w, http.StatusAccepted, txStatus{Hash: tx.Hash, Status: "pending"})
-	case errors.Is(err, gossip.ErrDuplicate):
+	case errors.Is(err, gossip.ErrDuplicate), errors.Is(err, gossip.ErrSettled):
 		writeJSON(w, http.StatusOK, txStatus{Hash: chain.HashOf(envelope.Payload), Status: "pending"})
 	case errors.Is(err, chain.ErrInvalidSignature):
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_SIGNATURE", err.Error())
@@ -110,7 +115,7 @@ func (s *Server) postTx(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getHealth(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, health{NodeID: s.nodeID, Status: "ok", Height: 0})
+	writeJSON(w, http.StatusOK, health{NodeID: s.nodeID, Status: "ok", Height: s.chain.Height()})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

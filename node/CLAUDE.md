@@ -27,12 +27,14 @@ bizantino (n = 4, f = 1, quórum 2f + 1) e atende o app pela API HTTP de `api/co
 ```
 cmd/coincoin-node/   binário: lê flags, liga as camadas, trata Ctrl+C
 cmd/coincoin-tx/     ferramenta de teste: assina uma transferência e envia ao POST /tx
-internal/config/     flags -id, -listen, -peers
+internal/config/     flags -id, -listen, -api, -producer, -peers
 internal/wire/       framing (4 bytes + JSON) e envelope {type, payload} — ADR 0010
 internal/p2p/        conexões entre nós, hello, ping/pong, detector de falhas — ADR 0011
 internal/gossip/     (fase 4) difusão de transações e blocos
 internal/chain/      transações (Verify), bloco, hash do cabeçalho e raiz Merkle — ADR 0015
 internal/ledger/     cadeia + estado + recibos: valida e aplica blocos, monta bloco
+internal/replica/    produtor provisório, mensagens block/getblocks/tip — ADR 0016
+internal/service/    liga p2p, gossip, réplica e API; roteia a Inbox por tipo
 internal/state/      contas, saldos, nonces e gênese — ADR 0014
 internal/consensus/  (fase 7) proponente, votos, quórum, rodadas
 internal/api/        servidor HTTP do contrato (por enquanto POST /tx e GET /health)
@@ -75,6 +77,12 @@ scripts/             rede-local.sh: sobe N nós no loopback
 - `Build` monta um bloco válido a partir de candidatos em qualquer ordem: ordena os nonces de
   cada conta, guarda os que vêm depois de um buraco e descarta os já confirmados.
 - `Receipt(hash)` diz em que bloco a transação entrou e se confirmou ou falhou.
+
+## Réplica (o que as camadas de cima podem assumir)
+- Só o nó `-producer` (padrão `n1`) monta blocos; os outros revalidam tudo e aplicam em ordem.
+  Provisório até a fase 7 (ADR 0016).
+- `Height`, `TipHash`, `Account`, `Receipt` e `Settled` são seguros para uso concorrente.
+- Um nó atrasado alcança os outros pelo anúncio `tip` e por `getblocks`.
 
 ## API HTTP (o que já existe)
 - `-api` escolhe o endereço (padrão `127.0.0.1:8081`, loopback como o `-listen`).

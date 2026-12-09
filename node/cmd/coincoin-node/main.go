@@ -4,14 +4,13 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
 
-	"github.com/SolFreire/Coincoin/node/internal/api"
 	"github.com/SolFreire/Coincoin/node/internal/config"
-	"github.com/SolFreire/Coincoin/node/internal/gossip"
-	"github.com/SolFreire/Coincoin/node/internal/p2p"
+	"github.com/SolFreire/Coincoin/node/internal/service"
 )
 
 func main() {
@@ -26,24 +25,26 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	network, err := p2p.New(cfg, p2p.DefaultOptions(), logger)
+	node, err := service.New(cfg, service.DefaultOptions(), logger)
 	if err != nil {
-		logger.Error("configuração da rede inválida", "erro", err)
+		logger.Error("configuração inválida", "erro", err)
 		os.Exit(2)
 	}
-
-	txs := gossip.New(network, gossip.DefaultOptions(), logger)
-	go txs.Run(ctx, network.Inbox())
+	listener, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		logger.Error("não foi possível escutar", "endereço", cfg.Listen, "erro", err)
+		os.Exit(1)
+	}
 
 	go func() {
-		if err := api.New(cfg.ID, txs, logger).Run(ctx, cfg.API); err != nil {
+		if err := node.API.Run(ctx, cfg.API); err != nil {
 			logger.Error("API encerrada com erro", "erro", err)
 			stop()
 		}
 	}()
 
-	logger.Info("nó iniciado", "listen", cfg.Listen, "api", cfg.API, "peers", len(cfg.Peers))
-	if err := network.Run(ctx, cfg.Listen); err != nil {
+	logger.Info("nó iniciado", "listen", cfg.Listen, "api", cfg.API, "produtor", cfg.Producer, "peers", len(cfg.Peers))
+	if err := node.Serve(ctx, listener); err != nil {
 		logger.Error("rede encerrada com erro", "erro", err)
 		os.Exit(1)
 	}

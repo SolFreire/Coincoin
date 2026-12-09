@@ -14,10 +14,11 @@ type Peer struct {
 }
 
 type Config struct {
-	ID     string
-	Listen string
-	API    string
-	Peers  []Peer
+	ID       string
+	Listen   string
+	API      string
+	Producer string
+	Peers    []Peer
 }
 
 func Parse(args []string) (Config, error) {
@@ -25,12 +26,13 @@ func Parse(args []string) (Config, error) {
 	id := flags.String("id", "", "identificador deste nó (ex.: n1)")
 	listen := flags.String("listen", "127.0.0.1:7001", "endereço TCP onde este nó escuta")
 	api := flags.String("api", "127.0.0.1:8081", "endereço HTTP da API do contrato")
+	producer := flags.String("producer", "n1", "id do nó que produz os blocos (provisório até o consenso)")
 	peers := flags.String("peers", "", "outros nós, separados por vírgula (ex.: n2@127.0.0.1:7002,n3@127.0.0.1:7003)")
 	if err := flags.Parse(args); err != nil {
 		return Config{}, err
 	}
 
-	cfg := Config{ID: *id, Listen: *listen, API: *api}
+	cfg := Config{ID: *id, Listen: *listen, API: *api, Producer: *producer}
 	if cfg.ID == "" {
 		return Config{}, errors.New("-id é obrigatório")
 	}
@@ -39,6 +41,9 @@ func Parse(args []string) (Config, error) {
 	}
 	if err := checkAddress(cfg.API); err != nil {
 		return Config{}, fmt.Errorf("-api: %w", err)
+	}
+	if cfg.Producer == "" {
+		return Config{}, errors.New("-producer não pode ser vazio")
 	}
 
 	seen := map[string]bool{cfg.ID: true}

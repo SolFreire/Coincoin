@@ -8,7 +8,7 @@ desenvolvida como projeto da disciplina de Sistemas Distribuídos (IFCE).
 | Pasta | Conteúdo | Estado |
 |---|---|---|
 | `app/` | Cliente iOS em Swift/UIKit (carteira e cliente leve) | Funcionando com nó simulado (mock) |
-| `node/` | Nó validador em Go | Malha com detector de falhas, gossip de transações e `POST /tx`; sem cadeia ainda |
+| `node/` | Nó validador em Go | Malha, gossip, blocos de um produtor provisório (n1) e `POST /tx`; sem consenso ainda |
 | `api/` | Contrato HTTP entre app e nó: a fonte da verdade | Rascunho |
 | `deploy/` | Docker Compose da rede de nós | 4 nós em contêineres e experimento de ligação cortada |
 | `experiments/` | Scripts e resultados dos experimentos de falha | Não iniciado |

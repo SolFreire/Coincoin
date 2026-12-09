@@ -18,9 +18,10 @@ func TestParseAceitaConfiguracaoCompleta(t *testing.T) {
 	}
 
 	want := Config{
-		ID:     "n1",
-		Listen: "127.0.0.1:7001",
-		API:    "127.0.0.1:8081",
+		ID:       "n1",
+		Listen:   "127.0.0.1:7001",
+		API:      "127.0.0.1:8081",
+		Producer: "n1",
 		Peers: []Peer{
 			{ID: "n2", Address: "127.0.0.1:7002"},
 			{ID: "n3", Address: "127.0.0.1:7003"},
@@ -55,6 +56,7 @@ func TestParseRecusaConfiguracaoInvalida(t *testing.T) {
 		{"listen sem porta", []string{"-id", "n1", "-listen", "127.0.0.1"}, "-listen"},
 		{"listen sem host", []string{"-id", "n1", "-listen", ":7001"}, "-listen"},
 		{"api sem porta", []string{"-id", "n1", "-api", "127.0.0.1"}, "-api"},
+		{"produtor vazio", []string{"-id", "n1", "-producer", ""}, "-producer"},
 		{"par sem id", []string{"-id", "n1", "-peers", "127.0.0.1:7002"}, "-peers"},
 		{"par com endereço inválido", []string{"-id", "n1", "-peers", "n2@localhost"}, "-peers"},
 		{"par repetido", []string{"-id", "n1", "-peers", "n2@127.0.0.1:7002,n2@127.0.0.1:7003"}, "repetido"},

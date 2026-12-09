@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -19,7 +20,10 @@ const (
 	TypeGetData = "getdata"
 )
 
-var ErrDuplicate = errors.New("transação já conhecida")
+var (
+	ErrDuplicate = errors.New("transação já conhecida")
+	ErrSettled   = errors.New("transação já está num bloco")
+)
 
 type Options struct {
 	MaxPool           int
@@ -47,9 +51,10 @@ type Gossip struct {
 	options   Options
 	logger    *slog.Logger
 
-	mu    sync.Mutex
-	pool  map[string]chain.Tx
-	order []string
+	mu      sync.Mutex
+	pool    map[string]chain.Tx
+	order   []string
+	settled func(hash string) bool
 }
 
 type hashList struct {
@@ -66,6 +71,24 @@ func New(transport Transport, options Options, logger *slog.Logger) *Gossip {
 		logger:    logger,
 		pool:      make(map[string]chain.Tx),
 	}
+}
+
+func (g *Gossip) SetSettled(settled func(hash string) bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.settled = settled
+}
+
+func (g *Gossip) Remove(hashes ...string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, hash := range hashes {
+		delete(g.pool, hash)
+	}
+	g.order = slices.DeleteFunc(g.order, func(hash string) bool {
+		_, kept := g.pool[hash]
+		return !kept
+	})
 }
 
 func (g *Gossip) Submit(envelope chain.Envelope) (chain.Tx, error) {
@@ -151,7 +174,7 @@ func (g *Gossip) handleTx(received p2p.Envelope) {
 
 	tx, err := g.accept(envelope)
 	switch {
-	case errors.Is(err, ErrDuplicate):
+	case errors.Is(err, ErrDuplicate), errors.Is(err, ErrSettled):
 		return
 	case err != nil:
 		g.logger.Warn("transação inválida recebida", "de", received.From, "erro", err)
@@ -236,8 +259,15 @@ func (g *Gossip) sendHashes(peerID, kind string, hashes []string) {
 }
 
 func (g *Gossip) accept(envelope chain.Envelope) (chain.Tx, error) {
-	if g.Has(chain.HashOf(envelope.Payload)) {
+	hash := chain.HashOf(envelope.Payload)
+	if g.Has(hash) {
 		return chain.Tx{}, ErrDuplicate
+	}
+	g.mu.Lock()
+	settled := g.settled
+	g.mu.Unlock()
+	if settled != nil && settled(hash) {
+		return chain.Tx{}, ErrSettled
 	}
 	tx, err := chain.Verify(envelope)
 	if err != nil {
