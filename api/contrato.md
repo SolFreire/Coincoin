@@ -36,6 +36,11 @@ Payload decodificado:
 ```json
 { "type": "transfer", "to": "<endereço>", "amount": 10, "nonce": 4 }
 ```
+- `type`: `"transfer"`.
+- `to`: endereço de 40 hex minúsculos.
+- `amount`: inteiro **maior que zero**. Uma transferência de 0 não muda saldo, mas gastaria
+  nonce e espaço no bloco; sem taxa, seria spam de graça.
+- `nonce`: inteiro, próximo nonce do remetente.
 
 ### Bytes assinados
 - O cliente gera o JSON do payload **uma vez**, assina esses bytes e os envia em base64.
@@ -66,7 +71,8 @@ Payload decodificado:
 1. Decodificar o base64 dos três campos → senão `MALFORMED`.
 2. Ler `publicKey` como P-256 em 91 bytes → senão `MALFORMED`.
 3. Verificar `signature` sobre os bytes do payload → senão `INVALID_SIGNATURE`.
-4. Só então interpretar o JSON do payload → senão `MALFORMED`.
+4. Só então interpretar o JSON do payload e conferir os campos acima (inclusive
+   `amount` maior que zero) → senão `MALFORMED`.
 5. Regras de estado (nonce, saldo) → `INVALID_NONCE`, `INSUFFICIENT_FUNDS`.
 
 Equivalências: Swift `P256.Signing.PublicKey.derRepresentation` e
@@ -124,7 +130,7 @@ conhecida pode estar `confirmed` ou `failed`, não só `pending`.
 ## Códigos de erro
 | Código | HTTP | Significado |
 |---|---|---|
-| MALFORMED | 400 | Base64, chave pública ou JSON inválido |
+| MALFORMED | 400 | Base64, chave pública ou payload inválido (inclui valor zero) |
 | INVALID_SIGNATURE | 422 | Assinatura não confere |
 | INSUFFICIENT_FUNDS | 422 | Saldo insuficiente no estado confirmado |
 | INVALID_NONCE | 409 | Nonce já usado ou fora da janela aceita |

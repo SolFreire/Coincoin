@@ -48,6 +48,7 @@ let validSig = try alice.signature(for: valid).derRepresentation
 let compressedSPKI = Data([0x30,0x39,0x30,0x13,0x06,0x07,0x2a,0x86,0x48,0xce,0x3d,0x02,0x01,0x06,0x08,0x2a,0x86,0x48,0xce,0x3d,0x03,0x01,0x07,0x03,0x22,0x00]) + alice.publicKey.compressedRepresentation
 let notJSON = Data("isto não é um payload".utf8)
 let wrongNonce = payload(to: bob, amount: 10, nonce: 9)
+let zeroAmount = payload(to: bob, amount: 0, nonce: 0)
 
 struct Case: Encodable {
     let name: String; let description: String
@@ -84,6 +85,7 @@ let file = File(
         c("chave-ponto-comprimido", "Mesma chave de Alice em SPKI com ponto comprimido.", valid, validSig, compressedSPKI, "MALFORMED"),
         c("bytes-assinados-nao-sao-json", "Assinatura válida sobre bytes que não são um payload.", notJSON, try alice.signature(for: notJSON).derRepresentation, alicePub, "MALFORMED"),
         c("assinatura-invalida-e-nonce-errado", "Dois defeitos: vale o primeiro na ordem de validação.", wrongNonce, validSig, alicePub, "INVALID_SIGNATURE"),
+        c("valor-zero", "Assinatura válida sobre uma transferência de 0.", zeroAmount, try alice.signature(for: zeroAmount).derRepresentation, alicePub, "MALFORMED"),
     ])
 let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
 FileHandle.standardOutput.write(try enc.encode(file)); print()

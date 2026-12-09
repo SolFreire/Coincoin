@@ -137,6 +137,8 @@ func TestPayloadAssinadoMasInvalidoEMalformed(t *testing.T) {
 		"tipo errado":          `{"type":"mint","to":"` + to + `","amount":5,"nonce":0}`,
 		"destino maiúsculo":    `{"type":"transfer","to":"B0B0B0B0B0B0B0B0B0B0B0B0B0B0B0B0B0B0B0B0","amount":5,"nonce":0}`,
 		"destino curto":        `{"type":"transfer","to":"b0b0","amount":5,"nonce":0}`,
+		"valor zero":           `{"type":"transfer","to":"` + to + `","amount":0,"nonce":0}`,
+		"valor ausente":        `{"type":"transfer","to":"` + to + `","nonce":0}`,
 		"valor negativo":       `{"type":"transfer","to":"` + to + `","amount":-5,"nonce":0}`,
 		"valor fracionado":     `{"type":"transfer","to":"` + to + `","amount":1.5,"nonce":0}`,
 		"valor estoura uint64": `{"type":"transfer","to":"` + to + `","amount":18446744073709551616,"nonce":0}`,

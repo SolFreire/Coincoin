@@ -57,6 +57,14 @@
       "payload" : "eyJhbW91bnQiOjEwLCJub25jZSI6OSwidG8iOiJiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwIiwidHlwZSI6InRyYW5zZmVyIn0=",
       "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEG5KuVtBEAWwnHR22RDma4NXDPIjEj8V81DTOKNEWV6epfgUPQrdStsDA8jUxOb+qnTLN9wSxWsXP8zBNHvtcQA==",
       "signature" : "MEUCICE4cT0DUtKFVr+INQXyRp26l7qY46NH91i5TyM0X5AgAiEAik7XFMvPMXkpbe4+o5kru+SXE17F0TNNwDuCy/YYrdA="
+    },
+    {
+      "description" : "Assinatura válida sobre uma transferência de 0.",
+      "expected" : "MALFORMED",
+      "name" : "valor-zero",
+      "payload" : "eyJhbW91bnQiOjAsIm5vbmNlIjowLCJ0byI6ImIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjAiLCJ0eXBlIjoidHJhbnNmZXIifQ==",
+      "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEG5KuVtBEAWwnHR22RDma4NXDPIjEj8V81DTOKNEWV6epfgUPQrdStsDA8jUxOb+qnTLN9wSxWsXP8zBNHvtcQA==",
+      "signature" : "MEUCIQD2ofPxFm+wER+Ui/Ms65h7RPVDUq/LqPgYH0E44KYVdAIgSuba0YogarOBg0Gw11Bb37Ur7yIiMVO3dE2LMsD4XvM="
     }
   ],
   "description" : "Vetores de assinatura do Coincoin (api/contrato.md, seções Assinatura, Chave pública e Ordem de validação). Chaves de TESTE, públicas de propósito: privada = SHA-256 da semente.",

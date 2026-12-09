@@ -58,9 +58,14 @@ func Verify(envelope Envelope) (Tx, error) {
 	return Tx{
 		Envelope: envelope,
 		Transfer: transfer,
-		Hash:     hex.EncodeToString(digest[:]),
+		Hash:     HashOf(envelope.Payload),
 		From:     AddressOf(envelope.PublicKey),
 	}, nil
+}
+
+func HashOf(payload []byte) string {
+	digest := sha256.Sum256(payload)
+	return hex.EncodeToString(digest[:])
 }
 
 func AddressOf(publicKeyDER []byte) string {
@@ -97,6 +102,9 @@ func parseTransfer(payload []byte) (Transfer, error) {
 	}
 	if !isAddress(transfer.To) {
 		return Transfer{}, fmt.Errorf("%w: destino %q", ErrMalformed, transfer.To)
+	}
+	if transfer.Amount == 0 {
+		return Transfer{}, fmt.Errorf("%w: valor zero", ErrMalformed)
 	}
 	return transfer, nil
 }

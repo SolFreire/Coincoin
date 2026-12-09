@@ -72,6 +72,12 @@ struct MockNodeClientTests {
         #expect(error == .rejected(APIError(code: .insufficientFunds, message: "Saldo insuficiente")))
     }
 
+    @Test func valorZeroERecusadoComoMalformado() async throws {
+        await #expect(throws: NodeClientError.rejected(APIError(code: .malformed, message: "Valor zero"))) {
+            try await node().submit(transfer(0, nonce: 0))
+        }
+    }
+
     @Test func nonceForaDeOrdemERecusado() async throws {
         let error = await #expect(throws: NodeClientError.self) {
             try await node().submit(transfer(10, nonce: 3))

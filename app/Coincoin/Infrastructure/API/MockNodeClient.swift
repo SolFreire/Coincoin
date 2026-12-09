@@ -126,6 +126,9 @@ actor MockNodeClient: NodeClient {
         guard let payload = try? APICoding.makeDecoder().decode(TransferPayload.self, from: envelope.payload) else {
             throw .rejected(APIError(code: .malformed, message: "Payload inválido"))
         }
+        guard payload.amount > Amount(0) else {
+            throw .rejected(APIError(code: .malformed, message: "Valor zero"))
+        }
 
         let sender = Address(publicKeyDER: envelope.publicKey)
 
