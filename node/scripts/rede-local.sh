@@ -8,6 +8,9 @@
 #   pkill -9 -f 'coincoin-node -id n3'     mata o n3 (o par fecha a conexão)
 #   pkill -STOP -f 'coincoin-node -id n2'  congela o n2 (vivo, mas calado)
 #   pkill -CONT -f 'coincoin-node -id n2'  descongela o n2
+#
+# Para enviar uma transação (de dentro de node/):
+#   go run ./cmd/coincoin-tx -node http://127.0.0.1:8081 -amount 10
 set -euo pipefail
 
 count="${1:-4}"
@@ -29,9 +32,10 @@ pids=()
 trap 'kill -INT "${pids[@]}" 2>/dev/null; wait' INT TERM EXIT
 
 for ((i = 1; i <= count; i++)); do
-	bin/coincoin-node -id "n$i" -listen "127.0.0.1:$((base_port + i))" -peers "$(peers_except "$i")" &
+	bin/coincoin-node -id "n$i" -listen "127.0.0.1:$((base_port + i))" -api "127.0.0.1:$((8080 + i))" \
+		-peers "$(peers_except "$i")" &
 	pids+=($!)
 done
 
-echo "rede com $count nós no ar (portas $((base_port + 1))–$((base_port + count))). Ctrl+C para encerrar."
+echo "rede com $count nós no ar (p2p $((base_port + 1))–$((base_port + count)), API $((8081))–$((8080 + count))). Ctrl+C para encerrar."
 wait

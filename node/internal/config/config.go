@@ -16,6 +16,7 @@ type Peer struct {
 type Config struct {
 	ID     string
 	Listen string
+	API    string
 	Peers  []Peer
 }
 
@@ -23,17 +24,21 @@ func Parse(args []string) (Config, error) {
 	flags := flag.NewFlagSet("coincoin-node", flag.ContinueOnError)
 	id := flags.String("id", "", "identificador deste nó (ex.: n1)")
 	listen := flags.String("listen", "127.0.0.1:7001", "endereço TCP onde este nó escuta")
+	api := flags.String("api", "127.0.0.1:8081", "endereço HTTP da API do contrato")
 	peers := flags.String("peers", "", "outros nós, separados por vírgula (ex.: n2@127.0.0.1:7002,n3@127.0.0.1:7003)")
 	if err := flags.Parse(args); err != nil {
 		return Config{}, err
 	}
 
-	cfg := Config{ID: *id, Listen: *listen}
+	cfg := Config{ID: *id, Listen: *listen, API: *api}
 	if cfg.ID == "" {
 		return Config{}, errors.New("-id é obrigatório")
 	}
 	if err := checkAddress(cfg.Listen); err != nil {
 		return Config{}, fmt.Errorf("-listen: %w", err)
+	}
+	if err := checkAddress(cfg.API); err != nil {
+		return Config{}, fmt.Errorf("-api: %w", err)
 	}
 
 	seen := map[string]bool{cfg.ID: true}

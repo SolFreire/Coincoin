@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/SolFreire/Coincoin/node/internal/api"
 	"github.com/SolFreire/Coincoin/node/internal/config"
 	"github.com/SolFreire/Coincoin/node/internal/gossip"
 	"github.com/SolFreire/Coincoin/node/internal/p2p"
@@ -34,7 +35,14 @@ func main() {
 	txs := gossip.New(network, gossip.DefaultOptions(), logger)
 	go txs.Run(ctx, network.Inbox())
 
-	logger.Info("nó iniciado", "listen", cfg.Listen, "peers", len(cfg.Peers))
+	go func() {
+		if err := api.New(cfg.ID, txs, logger).Run(ctx, cfg.API); err != nil {
+			logger.Error("API encerrada com erro", "erro", err)
+			stop()
+		}
+	}()
+
+	logger.Info("nó iniciado", "listen", cfg.Listen, "api", cfg.API, "peers", len(cfg.Peers))
 	if err := network.Run(ctx, cfg.Listen); err != nil {
 		logger.Error("rede encerrada com erro", "erro", err)
 		os.Exit(1)
