@@ -63,8 +63,8 @@ func TestVetoresDeAssinatura(t *testing.T) {
 				if tx.Hash != c.Hash {
 					t.Errorf("hash = %s; esperado %s", tx.Hash, c.Hash)
 				}
-				if tx.From != vectors.Sender.Address {
-					t.Errorf("remetente = %s; esperado %s", tx.From, vectors.Sender.Address)
+				if tx.From != AddressOf(c.PublicKey) {
+					t.Errorf("remetente = %s; esperado o dono da chave %s", tx.From, AddressOf(c.PublicKey))
 				}
 				return
 			}
@@ -77,6 +77,21 @@ func TestVetoresDeAssinatura(t *testing.T) {
 				t.Errorf("erro = %v; esperado %s", err, c.Expected)
 			}
 		})
+	}
+}
+
+func TestMesmoPayloadDeContasDiferentesTemHashesDiferentes(t *testing.T) {
+	alice, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	mallory, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	aliceDER, _ := x509.MarshalPKIXPublicKey(&alice.PublicKey)
+	malloryDER, _ := x509.MarshalPKIXPublicKey(&mallory.PublicKey)
+	payload := []byte(`{"amount":10,"nonce":0,"to":"b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0","type":"transfer"}`)
+
+	if HashOf(aliceDER, payload) == HashOf(malloryDER, payload) {
+		t.Error("duas contas com o mesmo payload têm o mesmo hash")
+	}
+	if HashOf(aliceDER, payload) != HashOf(aliceDER, payload) {
+		t.Error("o hash não é determinístico")
 	}
 }
 

@@ -57,7 +57,7 @@ struct Case: Encodable {
 }
 func c(_ name: String, _ d: String, _ p: Data, _ s: Data, _ k: Data, _ e: String) -> Case {
     Case(name: name, description: d, payload: b64(p), signature: b64(s), publicKey: b64(k), expected: e,
-         hash: e == "accepted" ? hex(sha256(p)) : nil)
+         hash: e == "accepted" ? hex(sha256(k + p)) : nil)
 }
 struct File: Encodable {
     let description: String
@@ -86,6 +86,7 @@ let file = File(
         c("bytes-assinados-nao-sao-json", "Assinatura válida sobre bytes que não são um payload.", notJSON, try alice.signature(for: notJSON).derRepresentation, alicePub, "MALFORMED"),
         c("assinatura-invalida-e-nonce-errado", "Dois defeitos: vale o primeiro na ordem de validação.", wrongNonce, validSig, alicePub, "INVALID_SIGNATURE"),
         c("valor-zero", "Assinatura válida sobre uma transferência de 0.", zeroAmount, try alice.signature(for: zeroAmount).derRepresentation, alicePub, "MALFORMED"),
+        c("mesmo-payload-outro-remetente", "Mesmo payload da transferencia-valida, assinado por Mallory com a chave dela: outra transação, outro hash.", valid, try mallory.signature(for: valid).derRepresentation, mallory.publicKey.derRepresentation, "accepted"),
     ])
 let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
 FileHandle.standardOutput.write(try enc.encode(file)); print()

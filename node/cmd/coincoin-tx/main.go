@@ -61,6 +61,6 @@ func run(node, seed, to string, amount, nonce uint64) error {
 	defer response.Body.Close()
 	answer, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
 
-	fmt.Printf("de %s\nhash %s\n%s %s", chain.AddressOf(publicKey), chain.HashOf(payload), response.Status, answer)
+	fmt.Printf("de %s\nhash %s\n%s %s", chain.AddressOf(publicKey), chain.HashOf(publicKey, payload), response.Status, answer)
 	return nil
 }

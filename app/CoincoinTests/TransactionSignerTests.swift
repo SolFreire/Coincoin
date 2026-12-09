@@ -60,7 +60,7 @@ struct TransactionSignerTests {
 
         #expect(envelope.publicKey == signer.publicKeyDER)
         #expect(try isValid(envelope.signature, for: envelope.payload, publicKeyDER: envelope.publicKey))
-        #expect(envelope.hash == TxHash(sha256Of: try transfer.encodedBytes()))
+        #expect(envelope.hash == TxHash(sha256Of: signer.publicKeyDER + (try transfer.encodedBytes())))
         #expect(try APICoding.makeDecoder().decode(TransferPayload.self, from: envelope.payload) == transfer)
     }
 }

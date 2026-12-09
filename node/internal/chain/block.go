@@ -35,7 +35,7 @@ func GenesisBlock() Block {
 func NewBlock(previous Block, producer string, timestamp int64, txs []Envelope) Block {
 	hashes := make([]string, len(txs))
 	for i, tx := range txs {
-		hashes[i] = HashOf(tx.Payload)
+		hashes[i] = HashOf(tx.PublicKey, tx.Payload)
 	}
 	return Block{
 		Height:    previous.Height + 1,
@@ -62,7 +62,7 @@ func (b Block) Hash() string {
 func (b Block) TxHashes() []string {
 	hashes := make([]string, len(b.Txs))
 	for i, tx := range b.Txs {
-		hashes[i] = HashOf(tx.Payload)
+		hashes[i] = HashOf(tx.PublicKey, tx.Payload)
 	}
 	return hashes
 }

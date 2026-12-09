@@ -151,6 +151,16 @@ struct ContractDecodingTests {
         // Ida e volta: os bytes que chegam ao nó são exatamente os assinados.
         #expect(payloadDeVolta == payloadBytes)
         #expect(json?["signature"] == "MEU=")
-        #expect(envelope.hash == TxHash(sha256Of: payloadBytes))
+        #expect(envelope.hash == TxHash(sha256Of: Data([0x30, 0x59]) + payloadBytes))
+    }
+}
+
+extension ContractDecodingTests {
+    @Test func mesmoPayloadDeChavesDiferentesTemHashesDiferentes() {
+        let payload = Data(#"{"amount":10,"nonce":0,"to":"b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0","type":"transfer"}"#.utf8)
+        let alice = TransactionEnvelope(payload: payload, signature: Data(), publicKey: Data("alice".utf8))
+        let mallory = TransactionEnvelope(payload: payload, signature: Data(), publicKey: Data("mallory".utf8))
+
+        #expect(alice.hash != mallory.hash)
     }
 }

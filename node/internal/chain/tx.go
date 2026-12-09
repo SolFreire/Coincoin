@@ -58,13 +58,16 @@ func Verify(envelope Envelope) (Tx, error) {
 	return Tx{
 		Envelope: envelope,
 		Transfer: transfer,
-		Hash:     HashOf(envelope.Payload),
+		Hash:     HashOf(envelope.PublicKey, envelope.Payload),
 		From:     AddressOf(envelope.PublicKey),
 	}, nil
 }
 
-func HashOf(payload []byte) string {
-	digest := sha256.Sum256(payload)
+func HashOf(publicKey, payload []byte) string {
+	hasher := sha256.New()
+	hasher.Write(publicKey)
+	hasher.Write(payload)
+	digest := hasher.Sum(nil)
 	return hex.EncodeToString(digest[:])
 }
 

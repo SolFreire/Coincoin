@@ -102,7 +102,7 @@ func TestBlocoAdulteradoERecusadoSemMudarNada(t *testing.T) {
 
 	cases := map[string]func(*chain.Block){
 		"altura pulada":     func(b *chain.Block) { b.Height = 2 },
-		"não encadeia":      func(b *chain.Block) { b.Previous = chain.MerkleRoot([]string{chain.HashOf([]byte("x"))}) },
+		"não encadeia":      func(b *chain.Block) { b.Previous = chain.MerkleRoot([]string{chain.HashOf(nil, []byte("x"))}) },
 		"transação trocada": func(b *chain.Block) { b.Txs = []chain.Envelope{forged.Envelope} },
 		"assinatura adulterada": func(b *chain.Block) {
 			tx := b.Txs[0]

@@ -187,7 +187,7 @@ nonisolated struct TransactionEnvelope: Encodable, Hashable, Sendable {
 
 
     var hash: TxHash {
-        TxHash(sha256Of: payload)
+        TxHash(sha256Of: publicKey + payload)
     }
 }
 

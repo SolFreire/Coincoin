@@ -259,7 +259,7 @@ func (g *Gossip) sendHashes(peerID, kind string, hashes []string) {
 }
 
 func (g *Gossip) accept(envelope chain.Envelope) (chain.Tx, error) {
-	hash := chain.HashOf(envelope.Payload)
+	hash := chain.HashOf(envelope.PublicKey, envelope.Payload)
 	if g.Has(hash) {
 		return chain.Tx{}, ErrDuplicate
 	}

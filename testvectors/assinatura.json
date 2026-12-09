@@ -3,7 +3,7 @@
     {
       "description" : "Payload assinado pela própria chave.",
       "expected" : "accepted",
-      "hash" : "9109a72a2970874d366116e117674d6b5644f1b8e9a126558a7ec86a71e2bed9",
+      "hash" : "2c6a330f799b879c99cb61a879fb21236f24ffc234c1b5097a493c86a4b4937b",
       "name" : "transferencia-valida",
       "payload" : "eyJhbW91bnQiOjEwLCJub25jZSI6MCwidG8iOiJiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwIiwidHlwZSI6InRyYW5zZmVyIn0=",
       "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEG5KuVtBEAWwnHR22RDma4NXDPIjEj8V81DTOKNEWV6epfgUPQrdStsDA8jUxOb+qnTLN9wSxWsXP8zBNHvtcQA==",
@@ -12,7 +12,7 @@
     {
       "description" : "Mesmo payload com (r, n−s): também válida, mesmo hash.",
       "expected" : "accepted",
-      "hash" : "9109a72a2970874d366116e117674d6b5644f1b8e9a126558a7ec86a71e2bed9",
+      "hash" : "2c6a330f799b879c99cb61a879fb21236f24ffc234c1b5097a493c86a4b4937b",
       "name" : "assinatura-maleavel",
       "payload" : "eyJhbW91bnQiOjEwLCJub25jZSI6MCwidG8iOiJiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwIiwidHlwZSI6InRyYW5zZmVyIn0=",
       "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEG5KuVtBEAWwnHR22RDma4NXDPIjEj8V81DTOKNEWV6epfgUPQrdStsDA8jUxOb+qnTLN9wSxWsXP8zBNHvtcQA==",
@@ -65,6 +65,15 @@
       "payload" : "eyJhbW91bnQiOjAsIm5vbmNlIjowLCJ0byI6ImIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjAiLCJ0eXBlIjoidHJhbnNmZXIifQ==",
       "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEG5KuVtBEAWwnHR22RDma4NXDPIjEj8V81DTOKNEWV6epfgUPQrdStsDA8jUxOb+qnTLN9wSxWsXP8zBNHvtcQA==",
       "signature" : "MEUCIQD2ofPxFm+wER+Ui/Ms65h7RPVDUq/LqPgYH0E44KYVdAIgSuba0YogarOBg0Gw11Bb37Ur7yIiMVO3dE2LMsD4XvM="
+    },
+    {
+      "description" : "Mesmo payload da transferencia-valida, assinado por Mallory com a chave dela: outra transação, outro hash.",
+      "expected" : "accepted",
+      "hash" : "35677e7359806bcd417f2ef09a60c0366610062670a7b03419c9f464eeb8e124",
+      "name" : "mesmo-payload-outro-remetente",
+      "payload" : "eyJhbW91bnQiOjEwLCJub25jZSI6MCwidG8iOiJiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwYjBiMGIwIiwidHlwZSI6InRyYW5zZmVyIn0=",
+      "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEmMDvUKT+7KoGIBqZgnog8Ln8V+cBUhixTSdqEFmdzS0WsHPyYLm+9lY1ivwXZpgAsCftO7Uyoy4HUWK2R+9mQ==",
+      "signature" : "MEQCIDBdq2hCPs36sWRqNIqpOgeRU/8JywdQ8u6zFWvA+6UyAiAO/YQY2EL33pJKOuoUiMpAukoWr7oxwEvOuaZEdhqu9g=="
     }
   ],
   "description" : "Vetores de assinatura do Coincoin (api/contrato.md, seções Assinatura, Chave pública e Ordem de validação). Chaves de TESTE, públicas de propósito: privada = SHA-256 da semente.",

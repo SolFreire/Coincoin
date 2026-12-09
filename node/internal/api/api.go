@@ -103,7 +103,7 @@ func (s *Server) postTx(w http.ResponseWriter, r *http.Request) {
 		s.logger.Info("transação recebida pela API", "hash", tx.Hash)
 		writeJSON(w, http.StatusAccepted, txStatus{Hash: tx.Hash, Status: "pending"})
 	case errors.Is(err, gossip.ErrDuplicate), errors.Is(err, gossip.ErrSettled):
-		writeJSON(w, http.StatusOK, txStatus{Hash: chain.HashOf(envelope.Payload), Status: "pending"})
+		writeJSON(w, http.StatusOK, txStatus{Hash: chain.HashOf(envelope.PublicKey, envelope.Payload), Status: "pending"})
 	case errors.Is(err, chain.ErrInvalidSignature):
 		writeError(w, http.StatusUnprocessableEntity, "INVALID_SIGNATURE", err.Error())
 	case errors.Is(err, chain.ErrMalformed):

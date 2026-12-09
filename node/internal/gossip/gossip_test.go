@@ -158,7 +158,7 @@ func TestInvalidaNaoERepassadaNemGuardada(t *testing.T) {
 	if len(transport.recipients()) != 0 {
 		t.Error("transação com assinatura inválida foi repassada")
 	}
-	if g.Has(chain.HashOf(forged.Payload)) {
+	if g.Has(chain.HashOf(forged.PublicKey, forged.Payload)) {
 		t.Error("transação inválida foi guardada")
 	}
 }
@@ -174,7 +174,7 @@ func TestVersaoFalsificadaNaoBloqueiaAVerdadeira(t *testing.T) {
 	g.handle(asMessage(t, "n3", forged))
 	g.handle(asMessage(t, "n1", genuine))
 
-	if !g.Has(chain.HashOf(genuine.Payload)) {
+	if !g.Has(chain.HashOf(genuine.PublicKey, genuine.Payload)) {
 		t.Fatal("a versão verdadeira foi bloqueada pela falsificada que chegou antes")
 	}
 	if got := transport.recipients(); !slices.Equal(got, []string{"n2", "n3"}) {
@@ -248,7 +248,7 @@ func TestInventarioPedeSoOQueFalta(t *testing.T) {
 	transport := &fakeTransport{peers: []string{"n1"}}
 	g := New(transport, DefaultOptions(), quiet())
 	known, _ := g.Submit(newSigner(t).transfer(t, 10, 0))
-	unknown := chain.HashOf([]byte("outra transação"))
+	unknown := chain.HashOf(nil, []byte("outra transação"))
 
 	g.handle(p2p.Envelope{From: "n1", Message: hashes(t, TypeInv, known.Hash, unknown)})
 
@@ -281,7 +281,7 @@ func TestPedidoDevolveSoOQueTem(t *testing.T) {
 	known, _ := g.Submit(newSigner(t).transfer(t, 10, 0))
 	transport.sent = nil
 
-	g.handle(p2p.Envelope{From: "n1", Message: hashes(t, TypeGetData, known.Hash, chain.HashOf([]byte("não tenho")))})
+	g.handle(p2p.Envelope{From: "n1", Message: hashes(t, TypeGetData, known.Hash, chain.HashOf(nil, []byte("não tenho")))})
 
 	sent := transport.messages(TypeTx)
 	if len(sent) != 1 || sent[0].to != "n1" {
@@ -289,7 +289,7 @@ func TestPedidoDevolveSoOQueTem(t *testing.T) {
 	}
 	var envelope chain.Envelope
 	json.Unmarshal(sent[0].message.Payload, &envelope)
-	if chain.HashOf(envelope.Payload) != known.Hash {
+	if chain.HashOf(envelope.PublicKey, envelope.Payload) != known.Hash {
 		t.Error("enviou a transação errada")
 	}
 }
@@ -299,7 +299,7 @@ func TestListaDeHashesSuspeitaEIgnorada(t *testing.T) {
 	options := DefaultOptions()
 	options.MaxInventory = 2
 	g := New(transport, options, quiet())
-	h := func(s string) string { return chain.HashOf([]byte(s)) }
+	h := func(s string) string { return chain.HashOf(nil, []byte(s)) }
 
 	cases := map[string]wire.Message{
 		"grande demais":  hashes(t, TypeInv, h("a"), h("b"), h("c")),
@@ -353,7 +353,7 @@ func TestTransacaoJaConfirmadaNaoVoltaAoPool(t *testing.T) {
 	transport := &fakeTransport{peers: []string{"n1", "n3"}}
 	g := New(transport, DefaultOptions(), quiet())
 	envelope := newSigner(t).transfer(t, 1, 0)
-	confirmed := chain.HashOf(envelope.Payload)
+	confirmed := chain.HashOf(envelope.PublicKey, envelope.Payload)
 	g.SetSettled(func(hash string) bool { return hash == confirmed })
 
 	g.handle(asMessage(t, "n1", envelope))

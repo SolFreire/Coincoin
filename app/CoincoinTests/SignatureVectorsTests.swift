@@ -62,7 +62,7 @@ struct SignatureVectorsTests {
     @Test(arguments: try SignatureVectors.load().cases)
     func mockChegaAoVeredictoDoVetor(_ vector: SignatureVectors.Case) async throws {
         let vectors = try SignatureVectors.load()
-        let sender = Address(publicKeyDER: vectors.sender.publicKey)
+        let sender = Address(publicKeyDER: vector.publicKey)
         let node = MockNodeClient(balances: [sender: Amount(vectors.state.senderBalance)])
         let envelope = TransactionEnvelope(
             payload: vector.payload, signature: vector.signature, publicKey: vector.publicKey)

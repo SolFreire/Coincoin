@@ -4,7 +4,8 @@ Fonte da verdade da comunicação entre o app e os nós. Rascunho: será refinad
 
 ## Convenções
 - JSON com campos em `camelCase`.
-- Hash da transação: SHA-256 dos bytes do `payload`, em hexadecimal minúsculo (64 caracteres).
+- Hash da transação: SHA-256 dos bytes de `publicKey` seguidos dos bytes do `payload`
+  (`SHA-256(publicKey ‖ payload)`), em hexadecimal minúsculo (64 caracteres).
 - Endereço: primeiros 20 bytes do SHA-256 dos bytes de `publicKey` (ver "Chave pública"),
   em hexadecimal minúsculo (40 caracteres).
 - Altura (`height`): número do bloco; o gênese é 0.
@@ -46,7 +47,10 @@ Payload decodificado:
 - O cliente gera o JSON do payload **uma vez**, assina esses bytes e os envia em base64.
 - O nó verifica a assinatura **sobre os bytes recebidos**, antes de interpretar o JSON.
 - Ninguém reserializa o payload: ordem de campos e espaços não importam, valem os bytes.
-- O hash da transação é o SHA-256 desses mesmos bytes. Reenviar os mesmos bytes é seguro:
+- O hash da transação é `SHA-256(publicKey ‖ payload)`: os 91 bytes da chave pública seguidos
+  desses mesmos bytes do payload. A chave entra porque o payload não diz quem envia: sem ela,
+  duas contas que mandassem o mesmo valor, ao mesmo destino e com o mesmo nonce teriam o mesmo
+  hash. A assinatura não entra. Reenviar os mesmos bytes é seguro:
   o nó reconhece o hash e responde 200 (idempotência).
 - O remetente é derivado de `publicKey`; não vai no payload.
 
@@ -57,7 +61,7 @@ Payload decodificado:
 - `signature`: estrutura ASN.1 DER `SEQUENCE { r INTEGER, s INTEGER }`, de 70 a 72 bytes
   em geral, em base64.
 - ECDSA é aleatório: assinar o mesmo payload duas vezes gera assinaturas diferentes, ambas
-  válidas. Como o hash da transação cobre só o payload, as duas são **a mesma transação**
+  válidas. Como o hash da transação não cobre a assinatura, as duas são **a mesma transação**
   (o nó responde 200 na segunda).
 
 ### Chave pública
