@@ -45,6 +45,16 @@ scripts/             rede-local.sh: sobe N nós no loopback
 - O id em `Envelope.From` é o declarado no hello, **ainda não autenticado** (até a fase 7).
 - O estado de um par (`conectado`, `suspeito`, `desconectado`) é opinião local deste nó.
 
+## Gossip (o que as camadas de cima podem assumir)
+- Mensagem `tx`: o payload é o envelope do contrato (`payload`, `signature`, `publicKey` em
+  base64). ADR 0012.
+- Uma transação só é guardada e repassada depois de `chain.Verify`; inválidas morrem no
+  primeiro nó que as recebe, e **não** são lembradas (para não bloquear a versão verdadeira).
+- Cada nó repassa cada transação uma vez, a todos os pares conectados menos quem a enviou.
+- O pool tem limite (`DefaultMaxPool`); cheio, descarta a mais antiga.
+- `Submit` é a entrada de transações locais (a API HTTP da fase 5 vai usá-la).
+- Ainda sem antientropia: o que um par perdeu durante uma queda não é recuperado (G3).
+
 ## Como rodar
 - Testes: `go test -race ./...` (de dentro de `node/`).
 - Rede local: `scripts/rede-local.sh` (4 nós) ou `scripts/rede-local.sh 3`.
