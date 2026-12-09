@@ -32,7 +32,7 @@ internal/wire/       framing (4 bytes + JSON) e envelope {type, payload} — ADR
 internal/p2p/        conexões entre nós, hello, ping/pong, detector de falhas — ADR 0011
 internal/gossip/     (fase 4) difusão de transações e blocos
 internal/chain/      (fase 5) blocos, transações, raiz Merkle
-internal/state/      (fase 5) contas, saldos, nonces
+internal/state/      contas, saldos, nonces e gênese — ADR 0014
 internal/consensus/  (fase 7) proponente, votos, quórum, rodadas
 internal/api/        servidor HTTP do contrato (por enquanto POST /tx e GET /health)
 scripts/             rede-local.sh: sobe N nós no loopback
@@ -59,6 +59,14 @@ scripts/             rede-local.sh: sobe N nós no loopback
   Listas têm no máximo `MaxInventory` hashes; listas maiores ou malformadas são ignoradas.
 - Garantia: uma transação que está no pool de algum nó chega, em algum momento, a todo nó
   que fique conectado a ele (convergência eventual), desde que não seja descartada antes.
+
+## Estado (o que as camadas de cima podem assumir)
+- `state.New(state.DefaultGenesis())`: torneira com 1 000 000 CC, chave de teste da semente
+  `coincoin/genesis/torneira`. ADR 0014.
+- `Apply` é determinístico e não é seguro para uso concorrente: quem o chama serializa.
+- Nonce errado → `ErrInvalidNonce`, estado intacto. Saldo insuficiente → `Outcome` com
+  `INSUFFICIENT_FUNDS`, nonce gasto. A soma dos saldos nunca muda.
+- `Clone` permite aplicar um bloco numa cópia e só trocar se ele inteiro for válido.
 
 ## API HTTP (o que já existe)
 - `-api` escolhe o endereço (padrão `127.0.0.1:8081`, loopback como o `-listen`).

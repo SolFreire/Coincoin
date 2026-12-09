@@ -100,7 +100,7 @@ func parseTransfer(payload []byte) (Transfer, error) {
 	if transfer.Type != "transfer" {
 		return Transfer{}, fmt.Errorf("%w: tipo %q", ErrMalformed, transfer.Type)
 	}
-	if !isAddress(transfer.To) {
+	if !IsAddress(transfer.To) {
 		return Transfer{}, fmt.Errorf("%w: destino %q", ErrMalformed, transfer.To)
 	}
 	if transfer.Amount == 0 {
@@ -109,7 +109,7 @@ func parseTransfer(payload []byte) (Transfer, error) {
 	return transfer, nil
 }
 
-func isAddress(text string) bool {
+func IsAddress(text string) bool {
 	if len(text) != 40 {
 		return false
 	}
