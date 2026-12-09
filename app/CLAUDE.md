@@ -45,6 +45,18 @@ privada, assina transações localmente e consulta os nós pela API HTTP.
 - `TransactionTracker` (máquina de estados da transação, persistência em disco, write-ahead).
 - Saldo disponível = saldo confirmado − saídas pendentes. Depósitos pendentes não contam.
 
+## Demonstração ou rede de verdade (`App/NodeSource`)
+- Sem a variável de ambiente `COINCOIN_NODES`, o app abre a demonstração (`DemoEnvironment`).
+- Com ela (URLs separadas por vírgula), usa `NodePool` + `HTTPNodeClient` e inicia o health
+  check a cada 5 s. Entradas inválidas são ignoradas; nenhuma válida = app sem nós ("sem
+  conexão"), nunca a demonstração sem avisar.
+- No Xcode: Product › Scheme › Edit Scheme › Run › Arguments › Environment Variables
+  (`COINCOIN_NODES` = `http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:8083,http://127.0.0.1:8084`).
+  É configuração da máquina (na fase 10, IPs da LAN), por isso fica no esquema pessoal.
+- Pelo terminal: `SIMCTL_CHILD_COINCOIN_NODES=… xcrun simctl launch booted personalproject.Coincoin`.
+- Para ter saldo: copie o endereço em Receber e, em `node/`, rode
+  `go run ./cmd/coincoin-tx -to <endereço> -amount 500`.
+
 ## Estrutura de pastas (alvo)
 Projeto Xcode em `app/Coincoin.xcodeproj`; código do app em `app/Coincoin/`:
 ```
