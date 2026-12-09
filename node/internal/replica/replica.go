@@ -101,6 +101,24 @@ func (r *Replica) Receipt(hash string) (ledger.Receipt, bool) {
 	return r.ledger.Receipt(hash)
 }
 
+func (r *Replica) Block(height uint64) (chain.Block, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ledger.Block(height)
+}
+
+func (r *Replica) Latest() chain.Block {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ledger.Tip()
+}
+
+func (r *Replica) History(address string, before *uint64, limit int) ([]ledger.Receipt, *uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ledger.History(address, before, limit)
+}
+
 func (r *Replica) Settled(hash string) bool {
 	_, ok := r.Receipt(hash)
 	return ok

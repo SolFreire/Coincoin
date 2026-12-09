@@ -77,7 +77,17 @@ Payload decodificado:
 3. Verificar `signature` sobre os bytes do payload → senão `INVALID_SIGNATURE`.
 4. Só então interpretar o JSON do payload e conferir os campos acima (inclusive
    `amount` maior que zero) → senão `MALFORMED`.
-5. Regras de estado (nonce, saldo) → `INVALID_NONCE`, `INSUFFICIENT_FUNDS`.
+5. Transação já conhecida (pendente, confirmada ou falha) → 200 com o estado atual. Vem
+   antes das regras de estado: sem isso, reenviar uma transação já confirmada cairia em
+   `INVALID_NONCE`, e o reenvio deixaria de ser idempotente.
+6. Regras de estado → `INVALID_NONCE`, `INSUFFICIENT_FUNDS`:
+   - o nonce precisa ser exatamente o `nextNonce` confirmado mais as transações pendentes
+     dessa conta que **este** nó conhece (a "janela" é de um só valor);
+   - `amount` não pode passar do saldo **confirmado**. Os pendentes não são descontados:
+     duas transações que juntas passam do saldo são aceitas aqui, e a segunda fica `failed`
+     no bloco.
+   - Esta conferência é uma resposta antecipada, não a autoridade: o bloco revalida tudo, e
+     outro nó pode ter visto pendentes diferentes.
 
 Equivalências: Swift `P256.Signing.PublicKey.derRepresentation` e
 `ECDSASignature.derRepresentation`; Go `x509.ParsePKIXPublicKey` e `ecdsa.VerifyASN1`.
@@ -186,7 +196,7 @@ Se qualquer regra falhar, o bloco inteiro é recusado e o estado não muda.
 | MALFORMED | 400 | Base64, chave pública ou payload inválido (inclui valor zero) |
 | INVALID_SIGNATURE | 422 | Assinatura não confere |
 | INSUFFICIENT_FUNDS | 422 | Saldo insuficiente no estado confirmado |
-| INVALID_NONCE | 409 | Nonce já usado ou fora da janela aceita |
+| INVALID_NONCE | 409 | Nonce diferente do próximo esperado (confirmados + pendentes conhecidos) |
 | TX_NOT_FOUND | 404 | Hash de transação desconhecido |
 | BLOCK_NOT_FOUND | 404 | Altura de bloco ainda não existe |
 | SYNCING | 503 | Nó sincronizando |

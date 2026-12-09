@@ -37,7 +37,7 @@ internal/replica/    produtor provisório, mensagens block/getblocks/tip — ADR
 internal/service/    liga p2p, gossip, réplica e API; roteia a Inbox por tipo
 internal/state/      contas, saldos, nonces e gênese — ADR 0014
 internal/consensus/  (fase 7) proponente, votos, quórum, rodadas
-internal/api/        servidor HTTP do contrato (por enquanto POST /tx e GET /health)
+internal/api/        servidor HTTP do contrato (todos os endpoints)
 scripts/             rede-local.sh: sobe N nós no loopback
 ```
 
@@ -77,25 +77,33 @@ scripts/             rede-local.sh: sobe N nós no loopback
 - `Build` monta um bloco válido a partir de candidatos em qualquer ordem: ordena os nonces de
   cada conta, guarda os que vêm depois de um buraco e descarta os já confirmados.
 - `Receipt(hash)` diz em que bloco a transação entrou e se confirmou ou falhou.
+- `History(endereço, before, limit)` lista as confirmadas da conta, da mais nova para a mais
+  antiga, sem cortar um bloco ao meio (a página pode passar de `limit`).
 
 ## Réplica (o que as camadas de cima podem assumir)
 - Só o nó `-producer` (padrão `n1`) monta blocos; os outros revalidam tudo e aplicam em ordem.
   Provisório até a fase 7 (ADR 0016).
-- `Height`, `TipHash`, `Account`, `Receipt` e `Settled` são seguros para uso concorrente.
+- `Height`, `TipHash`, `Account`, `Receipt`, `Settled`, `Block`, `Latest` e `History` são
+  seguros para uso concorrente.
 - Um nó atrasado alcança os outros pelo anúncio `tip` e por `getblocks`.
 
-## API HTTP (o que já existe)
+## API HTTP
 - `-api` escolhe o endereço (padrão `127.0.0.1:8081`, loopback como o `-listen`).
-- `POST /tx`: corpo limitado a 64 KiB; responde como `api/contrato.md` (202 nova, 200 já
-  conhecida, 400 `MALFORMED`, 422 `INVALID_SIGNATURE`). Ainda sem nonce nem saldo (fase 5):
-  toda transação aceita fica `pending`.
-- `GET /health`: `height` é 0 até existir cadeia.
+- Todos os endpoints de `api/contrato.md`. Entradas de caminho e de query são validadas
+  (hash e endereço em hex minúsculo, `limit` de 1 a 100) antes de consultar a réplica.
+- `POST /tx`: corpo limitado a 64 KiB. Ordem: envelope (`chain.Verify`) → já conhecida (200
+  com o estado atual, inclusive `confirmed` ou `failed`) → nonce = confirmado + pendentes
+  desta conta no pool (`INVALID_NONCE`) → valor ≤ saldo confirmado (`INSUFFICIENT_FUNDS`).
+  É uma resposta antecipada: o bloco revalida tudo.
+- `GET /tx/{hash}`: recibo da cadeia primeiro, depois o pool; senão 404 `TX_NOT_FOUND`.
 - O servidor tem prazos de leitura e escrita e encerra junto com o nó.
 
 ## Como rodar
 - Testes: `go test -race ./...` (de dentro de `node/`).
 - Rede local: `scripts/rede-local.sh` (4 nós, API em 8081–8084) ou `scripts/rede-local.sh 3`.
-- Enviar transação: `go run ./cmd/coincoin-tx -node http://127.0.0.1:8081 -amount 10`.
+- Enviar transação: `go run ./cmd/coincoin-tx -node http://127.0.0.1:8081 -amount 10`
+  (sem `-nonce`, consulta o próximo em `GET /accounts`; só vê os confirmados, então duas
+  seguidas antes do bloco precisam de `-nonce`).
 - Docker: `deploy/docker-compose.yml` (4 nós; dentro do contêiner o nó escuta em `0.0.0.0`,
   e só a API é publicada no host, em `127.0.0.1:8081–8084`). A imagem roda como `nobody`;
   o `iptables` do experimento roda com `docker compose exec -u root` e `cap_add: NET_ADMIN`.

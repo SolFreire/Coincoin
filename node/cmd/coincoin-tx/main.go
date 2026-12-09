@@ -23,21 +23,34 @@ func main() {
 	seed := flag.String("seed", state.FaucetSeed, "semente da chave de TESTE (pública de propósito); padrão: a torneira do gênese")
 	to := flag.String("to", "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0", "endereço de destino")
 	amount := flag.Uint64("amount", 1, "valor em CC")
-	nonce := flag.Uint64("nonce", 0, "nonce: o próximo da conta (0, 1, 2…), senão o bloco não aceita")
+	nonce := flag.Uint64("nonce", 0, "nonce a usar; sem a flag, consulta o próximo em GET /accounts")
 	flag.Parse()
 
-	if err := run(*node, *seed, *to, *amount, *nonce); err != nil {
+	var explicit *uint64
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "nonce" {
+			explicit = nonce
+		}
+	})
+	if err := run(*node, *seed, *to, *amount, explicit); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(node, seed, to string, amount, nonce uint64) error {
+func run(node, seed, to string, amount uint64, explicit *uint64) error {
 	key, err := state.KeyFromSeed(seed)
 	if err != nil {
 		return fmt.Errorf("chave da semente: %w", err)
 	}
 	publicKey, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		return err
+	}
+
+	client := http.Client{Timeout: 5 * time.Second}
+	from := chain.AddressOf(publicKey)
+	nonce, err := chooseNonce(client, node, from, explicit)
 	if err != nil {
 		return err
 	}
@@ -53,7 +66,6 @@ func run(node, seed, to string, amount, nonce uint64) error {
 	if err != nil {
 		return err
 	}
-	client := http.Client{Timeout: 5 * time.Second}
 	response, err := client.Post(node+"/tx", "application/json", bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("enviar para %s: %w", node, err)
@@ -61,6 +73,27 @@ func run(node, seed, to string, amount, nonce uint64) error {
 	defer response.Body.Close()
 	answer, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
 
-	fmt.Printf("de %s\nhash %s\n%s %s", chain.AddressOf(publicKey), chain.HashOf(publicKey, payload), response.Status, answer)
+	fmt.Printf("de %s\nnonce %d\nhash %s\n%s %s", from, nonce, chain.HashOf(publicKey, payload), response.Status, answer)
 	return nil
+}
+
+func chooseNonce(client http.Client, node, from string, explicit *uint64) (uint64, error) {
+	if explicit != nil {
+		return *explicit, nil
+	}
+	response, err := client.Get(node + "/accounts/" + from)
+	if err != nil {
+		return 0, fmt.Errorf("consultar o nonce em %s: %w", node, err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("consultar o nonce: %s", response.Status)
+	}
+	var account struct {
+		NextNonce uint64 `json:"nextNonce"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&account); err != nil {
+		return 0, fmt.Errorf("resposta de /accounts: %w", err)
+	}
+	return account.NextNonce, nil
 }

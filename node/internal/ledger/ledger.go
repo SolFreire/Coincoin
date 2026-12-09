@@ -18,11 +18,17 @@ type Receipt struct {
 }
 
 type Ledger struct {
-	blocks   []chain.Block
-	hashes   []string
-	state    *state.State
-	receipts map[string]Receipt
+	blocks    []chain.Block
+	hashes    []string
+	state     *state.State
+	receipts  map[string]Receipt
+	byAccount map[string][]string
 }
+
+const (
+	DefaultPageSize = 50
+	MaxPageSize     = 100
+)
 
 func New(genesis state.Genesis) (*Ledger, error) {
 	initial, err := state.New(genesis)
@@ -31,10 +37,11 @@ func New(genesis state.Genesis) (*Ledger, error) {
 	}
 	block := chain.GenesisBlock()
 	return &Ledger{
-		blocks:   []chain.Block{block},
-		hashes:   []string{block.Hash()},
-		state:    initial,
-		receipts: map[string]Receipt{},
+		blocks:    []chain.Block{block},
+		hashes:    []string{block.Hash()},
+		state:     initial,
+		receipts:  map[string]Receipt{},
+		byAccount: map[string][]string{},
 	}, nil
 }
 
@@ -102,8 +109,38 @@ func (l *Ledger) Append(block chain.Block) error {
 	l.state = next
 	for _, receipt := range receipts {
 		l.receipts[receipt.Hash] = receipt
+		if !receipt.Confirmed {
+			continue
+		}
+		l.byAccount[receipt.Tx.From] = append(l.byAccount[receipt.Tx.From], receipt.Hash)
+		if to := receipt.Tx.Transfer.To; to != receipt.Tx.From {
+			l.byAccount[to] = append(l.byAccount[to], receipt.Hash)
+		}
 	}
 	return nil
+}
+
+func (l *Ledger) History(address string, before *uint64, limit int) ([]Receipt, *uint64) {
+	limit = min(max(limit, 1), MaxPageSize)
+	hashes := l.byAccount[address]
+
+	var page []Receipt
+	index := len(hashes) - 1
+	for ; index >= 0; index-- {
+		receipt := l.receipts[hashes[index]]
+		if before != nil && receipt.Height >= *before {
+			continue
+		}
+		if len(page) >= limit && receipt.Height != page[len(page)-1].Height {
+			break
+		}
+		page = append(page, receipt)
+	}
+	if index < 0 || len(page) == 0 {
+		return page, nil
+	}
+	next := page[len(page)-1].Height
+	return page, &next
 }
 
 func (l *Ledger) Build(producer string, timestamp int64, candidates []chain.Tx) chain.Block {
