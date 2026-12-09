@@ -33,7 +33,15 @@ privada, assina transações localmente e consulta os nós pela API HTTP.
 - `TransactionSigner` com `InMemorySigner` (testes e quando não há Secure Enclave) e
   `SecureEnclaveSigner` (quando `SecureEnclave.isAvailable`; ADRs 0006 e 0007:
   `.userPresence`, `WhenUnlockedThisDeviceOnly`, uma carteira por aparelho, sem backup).
-- `NodePool` (health check, escolha do melhor nó, failover).
+- `NodePool` (`Services/`, um `actor` que também é `NodeClient`):
+  - health check de todos em paralelo (`refresh`, ou `monitor(every:)` em laço);
+  - **altura de referência** = a (f+1)-ésima maior altura informada (f = 1): pelo menos um nó
+    honesto chegou lá, então um nó mentindo a altura sozinho não muda a referência;
+  - escolhe o mais rápido entre os que estão na referência e **fica com ele** enquanto
+    continuar em dia (menos trocas, menos chance de o saldo "voltar no tempo");
+  - failover em `.unreachable`, `.timedOut`, `.invalidResponse` e `SYNCING`: tenta os em dia,
+    depois os atrasados, depois os fora do ar. Outras recusas (`INVALID_NONCE`…) não trocam de nó;
+  - se algum nó pode ter recebido o pedido, o erro final é de resultado desconhecido.
 - `TransactionTracker` (máquina de estados da transação, persistência em disco, write-ahead).
 - Saldo disponível = saldo confirmado − saídas pendentes. Depósitos pendentes não contam.
 
