@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Sobe uma rede de N nós (padrão 4) no loopback, cada um num processo.
+# Os logs dos nós saem juntos neste terminal. Ctrl+C encerra todos.
+#
+# Uso: scripts/rede-local.sh [quantidade]      (rodar de dentro de node/)
+#
+# Para provocar falhas, em outro terminal:
+#   pkill -9 -f 'coincoin-node -id n3'     mata o n3 (o par fecha a conexão)
+#   pkill -STOP -f 'coincoin-node -id n2'  congela o n2 (vivo, mas calado)
+#   pkill -CONT -f 'coincoin-node -id n2'  descongela o n2
+set -euo pipefail
+
+count="${1:-4}"
+base_port=7000
+cd "$(dirname "$0")/.."
+
+go build -o bin/coincoin-node ./cmd/coincoin-node
+
+peers_except() {
+	local self="$1" list=""
+	for ((i = 1; i <= count; i++)); do
+		[[ $i -eq $self ]] && continue
+		list+="n$i@127.0.0.1:$((base_port + i)),"
+	done
+	echo "${list%,}"
+}
+
+pids=()
+trap 'kill -INT "${pids[@]}" 2>/dev/null; wait' INT TERM EXIT
+
+for ((i = 1; i <= count; i++)); do
+	bin/coincoin-node -id "n$i" -listen "127.0.0.1:$((base_port + i))" -peers "$(peers_except "$i")" &
+	pids+=($!)
+done
+
+echo "rede com $count nós no ar (portas $((base_port + 1))–$((base_port + count))). Ctrl+C para encerrar."
+wait

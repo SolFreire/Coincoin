@@ -24,3 +24,28 @@ bizantino (n = 4, f = 1, quórum 2f + 1) e atende o app pela API HTTP de `api/co
 - `gofmt` e `go vet` sem avisos.
 
 ## Estrutura (alvo)
+```
+cmd/coincoin-node/   binário: lê flags, liga as camadas, trata Ctrl+C
+internal/config/     flags -id, -listen, -peers
+internal/wire/       framing (4 bytes + JSON) e envelope {type, payload} — ADR 0010
+internal/p2p/        conexões entre nós, hello, ping/pong, detector de falhas — ADR 0011
+internal/gossip/     (fase 4) difusão de transações e blocos
+internal/chain/      (fase 5) blocos, transações, raiz Merkle
+internal/state/      (fase 5) contas, saldos, nonces
+internal/consensus/  (fase 7) proponente, votos, quórum, rodadas
+internal/api/        (fase 5) servidor HTTP do contrato
+scripts/             rede-local.sh: sobe N nós no loopback
+```
+
+## Camada p2p (o que as camadas de cima podem assumir)
+- Uma conexão TCP por par; o nó de menor id disca. Reconexão automática com backoff.
+- `Send`, `Broadcast` e `Inbox` são a interface inteira. `hello`, `ping` e `pong` são internos.
+- Entrega **não é garantida**: o que é enviado a um par desconectado, ou durante a queda,
+  se perde. Quem precisa de garantia (gossip, sincronização) reenvia por conta própria.
+- O id em `Envelope.From` é o declarado no hello, **ainda não autenticado** (até a fase 7).
+- O estado de um par (`conectado`, `suspeito`, `desconectado`) é opinião local deste nó.
+
+## Como rodar
+- Testes: `go test -race ./...` (de dentro de `node/`).
+- Rede local: `scripts/rede-local.sh` (4 nós) ou `scripts/rede-local.sh 3`.
+- Falhas: `pkill -9 -f 'coincoin-node -id n3'` (queda) e `pkill -STOP`/`-CONT` (par calado).
