@@ -9,9 +9,14 @@ struct AppComposer {
     }
 
     let loader: WalletLoader
+    let source: NodeSource
 
-    init(loader: WalletLoader = WalletLoader()) {
+    init(
+        loader: WalletLoader = WalletLoader(),
+        source: NodeSource = .from(environment: ProcessInfo.processInfo.environment)
+    ) {
         self.loader = loader
+        self.source = source
     }
 
     func makeRootViewController() -> UIViewController {
@@ -26,10 +31,9 @@ struct AppComposer {
     }
 
     func makeTabs(signer: any TransactionSigner) -> UITabBarController {
-        let demo = DemoEnvironment.make(wallet: signer.address)
-        let node: any NodeClient = demo.node
+        let node = makeNode(wallet: signer.address)
         let wallet = signer.address
-        let tracker = TransactionTracker(node: demo.node, signer: signer)
+        let tracker = TransactionTracker(node: node, signer: signer)
         let tabBarController = UITabBarController()
         tabBarController.tabs = [
             makeTab(id: TabID.wallet, title: String(localized: "Carteira"), symbol: "wallet.bifold") {
@@ -40,6 +44,19 @@ struct AppComposer {
             },
         ]
         return tabBarController
+    }
+
+    func makeNode(wallet: Address) -> any NodeClient {
+        switch source {
+        case .demo:
+            return DemoEnvironment.make(wallet: wallet).node
+        case .network(let urls):
+            let pool = NodePool(members: urls.map {
+                NodePool.Member(name: NodeSource.name(of: $0), client: HTTPNodeClient(baseURL: $0))
+            })
+            Task { await pool.monitor(every: .seconds(5)) }
+            return pool
+        }
     }
 
     private func makeTab(
