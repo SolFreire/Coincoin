@@ -5,7 +5,10 @@ import (
 	"crypto/elliptic"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/SolFreire/Coincoin/node/internal/chain"
 )
@@ -21,6 +24,14 @@ type Genesis struct {
 
 func DefaultGenesis() Genesis {
 	return Genesis{Allocations: map[string]uint64{FaucetAddress(): FaucetBalance}}
+}
+
+func (g Genesis) Fingerprint() string {
+	digest := sha256.New()
+	for _, address := range slices.Sorted(maps.Keys(g.Allocations)) {
+		fmt.Fprintf(digest, "%s %d\n", address, g.Allocations[address])
+	}
+	return hex.EncodeToString(digest.Sum(nil))
 }
 
 func FaucetAddress() string {

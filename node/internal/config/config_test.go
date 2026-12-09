@@ -22,6 +22,7 @@ func TestParseAceitaConfiguracaoCompleta(t *testing.T) {
 		Listen:   "127.0.0.1:7001",
 		API:      "127.0.0.1:8081",
 		Producer: "n1",
+		Data:     "data/n1",
 		Peers: []Peer{
 			{ID: "n2", Address: "127.0.0.1:7002"},
 			{ID: "n3", Address: "127.0.0.1:7003"},
@@ -43,6 +44,28 @@ func TestParseUsaLoopbackPorPadrao(t *testing.T) {
 	}
 	if cfg.API != "127.0.0.1:8081" {
 		t.Errorf("api = %q; o padrão deve ser loopback", cfg.API)
+	}
+}
+
+func TestDadosFicamNaPastaDoNo(t *testing.T) {
+	cases := map[string]struct {
+		args []string
+		want string
+	}{
+		"padrão":      {[]string{"-id", "n2"}, "data/n2"},
+		"outra pasta": {[]string{"-id", "n2", "-data", "/var/coincoin"}, "/var/coincoin/n2"},
+		"só memória":  {[]string{"-id", "n2", "-data", ""}, ""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := Parse(c.args)
+			if err != nil || cfg.Data != c.want {
+				t.Errorf("data = %q, err = %v; esperado %q", cfg.Data, err, c.want)
+			}
+		})
+	}
+	if _, err := Parse([]string{"-id", "../fora"}); err == nil {
+		t.Error("aceitou um id que sai da pasta de dados")
 	}
 }
 

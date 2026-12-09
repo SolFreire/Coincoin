@@ -12,6 +12,7 @@ import (
 	"github.com/SolFreire/Coincoin/node/internal/p2p"
 	"github.com/SolFreire/Coincoin/node/internal/replica"
 	"github.com/SolFreire/Coincoin/node/internal/state"
+	"github.com/SolFreire/Coincoin/node/internal/store"
 )
 
 type Options struct {
@@ -35,6 +36,7 @@ type Node struct {
 	Txs     *gossip.Gossip
 	Chain   *replica.Replica
 	API     *api.Server
+	storage *store.Store
 }
 
 func New(cfg config.Config, options Options, logger *slog.Logger) (*Node, error) {
@@ -48,12 +50,37 @@ func New(cfg config.Config, options Options, logger *slog.Logger) (*Node, error)
 		return nil, err
 	}
 	txs.SetSettled(chain.Settled)
+
+	var storage *store.Store
+	if cfg.Data != "" {
+		opened, contents, err := store.Open(cfg.Data, options.Genesis.Fingerprint())
+		if err != nil {
+			return nil, err
+		}
+		if contents.Discarded > 0 {
+			logger.Warn("fim do log incompleto descartado", "bytes", contents.Discarded)
+		}
+		if err := chain.Restore(contents.Blocks, opened); err != nil {
+			opened.Close()
+			return nil, err
+		}
+		storage = opened
+		logger.Info("cadeia refeita do disco", "pasta", cfg.Data, "altura", chain.Height())
+	}
 	return &Node{
 		Network: network,
 		Txs:     txs,
 		Chain:   chain,
 		API:     api.New(cfg.ID, txs, chain, logger),
+		storage: storage,
 	}, nil
+}
+
+func (n *Node) Close() error {
+	if n.storage == nil {
+		return nil
+	}
+	return n.storage.Close()
 }
 
 func (n *Node) Serve(ctx context.Context, listener net.Listener) error {

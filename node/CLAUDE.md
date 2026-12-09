@@ -27,7 +27,7 @@ bizantino (n = 4, f = 1, quórum 2f + 1) e atende o app pela API HTTP de `api/co
 ```
 cmd/coincoin-node/   binário: lê flags, liga as camadas, trata Ctrl+C
 cmd/coincoin-tx/     ferramenta de teste: assina uma transferência e envia ao POST /tx
-internal/config/     flags -id, -listen, -api, -producer, -peers
+internal/config/     flags -id, -listen, -api, -producer, -data, -peers
 internal/wire/       framing (4 bytes + JSON) e envelope {type, payload} — ADR 0010
 internal/p2p/        conexões entre nós, hello, ping/pong, detector de falhas — ADR 0011
 internal/gossip/     (fase 4) difusão de transações e blocos
@@ -36,6 +36,7 @@ internal/ledger/     cadeia + estado + recibos: valida e aplica blocos, monta bl
 internal/replica/    produtor provisório, mensagens block/getblocks/tip — ADR 0016
 internal/service/    liga p2p, gossip, réplica e API; roteia a Inbox por tipo
 internal/state/      contas, saldos, nonces e gênese — ADR 0014
+internal/store/      log de blocos em disco (CRC, fsync, recuperação, trava) — ADR 0018
 internal/consensus/  (fase 7) proponente, votos, quórum, rodadas
 internal/api/        servidor HTTP do contrato (todos os endpoints)
 scripts/             rede-local.sh: sobe N nós no loopback
@@ -87,6 +88,15 @@ scripts/             rede-local.sh: sobe N nós no loopback
   seguros para uso concorrente.
 - Um nó atrasado alcança os outros pelo anúncio `tip` e por `getblocks`.
 
+## Persistência (o que as camadas de cima podem assumir)
+- `-data` (padrão `data`): cada nó usa `<data>/<id>/` com `blocks.log` e `genesis`.
+  `-data ""` deixa o nó só em memória (é o que os testes usam).
+- Ordem ao aceitar um bloco: `ledger.Check` → `store.Append` (com `fsync`) →
+  `ledger.Commit` → anunciar. Bloco não gravado não é aplicado nem anunciado.
+- Ao subir, o log é refeito pelo `ledger.Append` (validação completa). Um fim de arquivo
+  rasgado é cortado com aviso; corrupção no meio, outro gênese ou pasta em uso por outro
+  processo impedem a subida. ADR 0018.
+
 ## API HTTP
 - `-api` escolhe o endereço (padrão `127.0.0.1:8081`, loopback como o `-listen`).
 - Todos os endpoints de `api/contrato.md`. Entradas de caminho e de query são validadas
@@ -101,10 +111,12 @@ scripts/             rede-local.sh: sobe N nós no loopback
 ## Como rodar
 - Testes: `go test -race ./...` (de dentro de `node/`).
 - Rede local: `scripts/rede-local.sh` (4 nós, API em 8081–8084) ou `scripts/rede-local.sh 3`.
+  Os dados ficam em `node/data/` (fora do git); para recomeçar do gênese, apague a pasta.
 - Enviar transação: `go run ./cmd/coincoin-tx -node http://127.0.0.1:8081 -amount 10`
   (sem `-nonce`, consulta o próximo em `GET /accounts`; só vê os confirmados, então duas
   seguidas antes do bloco precisam de `-nonce`).
-- Docker: `deploy/docker-compose.yml` (4 nós; dentro do contêiner o nó escuta em `0.0.0.0`,
+- Docker: `deploy/docker-compose.yml` (4 nós, cada um com o volume `nX-data` em `/data`;
+  `docker compose down -v` apaga os dados; dentro do contêiner o nó escuta em `0.0.0.0`,
   e só a API é publicada no host, em `127.0.0.1:8081–8084`). A imagem roda como `nobody`;
   o `iptables` do experimento roda com `docker compose exec -u root` e `cap_add: NET_ADMIN`.
 - Falhas: `pkill -9 -f 'coincoin-node -id n3'` (queda) e `pkill -STOP`/`-CONT` (par calado).

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"path/filepath"
 	"strings"
 )
 
@@ -18,6 +19,7 @@ type Config struct {
 	Listen   string
 	API      string
 	Producer string
+	Data     string
 	Peers    []Peer
 }
 
@@ -27,6 +29,7 @@ func Parse(args []string) (Config, error) {
 	listen := flags.String("listen", "127.0.0.1:7001", "endereço TCP onde este nó escuta")
 	api := flags.String("api", "127.0.0.1:8081", "endereço HTTP da API do contrato")
 	producer := flags.String("producer", "n1", "id do nó que produz os blocos (provisório até o consenso)")
+	data := flags.String("data", "data", "pasta dos dados; cada nó usa a subpasta com o seu id (vazio: só memória)")
 	peers := flags.String("peers", "", "outros nós, separados por vírgula (ex.: n2@127.0.0.1:7002,n3@127.0.0.1:7003)")
 	if err := flags.Parse(args); err != nil {
 		return Config{}, err
@@ -44,6 +47,12 @@ func Parse(args []string) (Config, error) {
 	}
 	if cfg.Producer == "" {
 		return Config{}, errors.New("-producer não pode ser vazio")
+	}
+	if *data != "" {
+		if !filepath.IsLocal(cfg.ID) {
+			return Config{}, fmt.Errorf("-id %q não serve como nome de pasta", cfg.ID)
+		}
+		cfg.Data = filepath.Join(*data, cfg.ID)
 	}
 
 	seen := map[string]bool{cfg.ID: true}

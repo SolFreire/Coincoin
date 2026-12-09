@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -20,6 +21,8 @@ const (
 	TypeGetBlocks = "getblocks"
 	TypeTip       = "tip"
 )
+
+var ErrStorage = errors.New("falha ao gravar o bloco em disco")
 
 type Options struct {
 	BlockInterval  time.Duration
@@ -41,6 +44,10 @@ type Pool interface {
 	Remove(hashes ...string)
 }
 
+type Storage interface {
+	Append(block chain.Block) error
+}
+
 type Replica struct {
 	id        string
 	producer  string
@@ -50,8 +57,9 @@ type Replica struct {
 	logger    *slog.Logger
 	now       func() time.Time
 
-	mu     sync.Mutex
-	ledger *ledger.Ledger
+	mu      sync.Mutex
+	ledger  *ledger.Ledger
+	storage Storage
 }
 
 type tip struct {
@@ -75,6 +83,31 @@ func New(id, producer string, genesis state.Genesis, transport Transport, pool P
 		id: id, producer: producer, transport: transport, pool: pool,
 		options: options, logger: logger, now: time.Now, ledger: l,
 	}, nil
+}
+
+func (r *Replica) Restore(blocks []chain.Block, storage Storage) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, block := range blocks {
+		if err := r.ledger.Append(block); err != nil {
+			return fmt.Errorf("refazer o bloco %d do disco: %w", block.Height, err)
+		}
+	}
+	r.storage = storage
+	return nil
+}
+
+func (r *Replica) commit(block chain.Block) error {
+	staged, err := r.ledger.Check(block)
+	if err != nil {
+		return err
+	}
+	if r.storage != nil {
+		if err := r.storage.Append(block); err != nil {
+			return fmt.Errorf("%w: %v", ErrStorage, err)
+		}
+	}
+	return r.ledger.Commit(staged)
 }
 
 func (r *Replica) Height() uint64 {
@@ -161,9 +194,9 @@ func (r *Replica) Produce() {
 		r.prune(candidates)
 		return
 	}
-	if err := r.ledger.Append(block); err != nil {
+	if err := r.commit(block); err != nil {
 		r.mu.Unlock()
-		r.logger.Error("bloco montado por este nó foi recusado por ele mesmo", "erro", err)
+		r.logger.Error("bloco produzido não foi aceito; nada foi anunciado", "erro", err)
 		return
 	}
 	r.mu.Unlock()
@@ -207,9 +240,13 @@ func (r *Replica) handleBlock(received p2p.Envelope) {
 		r.request(received.From, height+1)
 		return
 	}
-	err := r.ledger.Append(block)
+	err := r.commit(block)
 	r.mu.Unlock()
 
+	if errors.Is(err, ErrStorage) {
+		r.logger.Error("bloco válido não foi gravado; será pedido de novo", "altura", block.Height, "erro", err)
+		return
+	}
 	if err != nil {
 		r.logger.Warn("bloco recusado", "de", received.From, "altura", block.Height, "erro", err)
 		return

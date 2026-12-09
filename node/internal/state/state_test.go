@@ -232,3 +232,16 @@ func TestMesmasTransacoesNaMesmaOrdemDaoOMesmoEstado(t *testing.T) {
 		t.Error("os estados finais diferem")
 	}
 }
+
+func TestImpressaoDoGeneseMudaComOsSaldos(t *testing.T) {
+	a := Genesis{Allocations: map[string]uint64{"aa": 1, "bb": 2}}
+	b := Genesis{Allocations: map[string]uint64{"bb": 2, "aa": 1}}
+	c := Genesis{Allocations: map[string]uint64{"aa": 1, "bb": 3}}
+
+	if a.Fingerprint() != b.Fingerprint() {
+		t.Error("a ordem do mapa mudou a impressão")
+	}
+	if a.Fingerprint() == c.Fingerprint() {
+		t.Error("saldos diferentes têm a mesma impressão")
+	}
+}

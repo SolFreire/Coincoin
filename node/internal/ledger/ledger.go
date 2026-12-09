@@ -73,18 +73,37 @@ func (l *Ledger) Receipt(hash string) (Receipt, bool) {
 	return receipt, ok
 }
 
+type Staged struct {
+	block    chain.Block
+	hash     string
+	state    *state.State
+	receipts []Receipt
+}
+
+func (s Staged) Block() chain.Block {
+	return s.block
+}
+
 func (l *Ledger) Append(block chain.Block) error {
+	staged, err := l.Check(block)
+	if err != nil {
+		return err
+	}
+	return l.Commit(staged)
+}
+
+func (l *Ledger) Check(block chain.Block) (Staged, error) {
 	tip := l.Tip()
 	if err := block.CheckShape(); err != nil {
-		return err
+		return Staged{}, err
 	}
 	switch {
 	case block.Height != tip.Height+1:
-		return fmt.Errorf("%w: altura %d, esperada %d", chain.ErrInvalidBlock, block.Height, tip.Height+1)
+		return Staged{}, fmt.Errorf("%w: altura %d, esperada %d", chain.ErrInvalidBlock, block.Height, tip.Height+1)
 	case block.Previous != l.TipHash():
-		return fmt.Errorf("%w: não encadeia no bloco %d", chain.ErrInvalidBlock, tip.Height)
+		return Staged{}, fmt.Errorf("%w: não encadeia no bloco %d", chain.ErrInvalidBlock, tip.Height)
 	case block.Timestamp < tip.Timestamp:
-		return fmt.Errorf("%w: horário anterior ao do bloco %d", chain.ErrInvalidBlock, tip.Height)
+		return Staged{}, fmt.Errorf("%w: horário anterior ao do bloco %d", chain.ErrInvalidBlock, tip.Height)
 	}
 
 	next := l.state.Clone()
@@ -92,11 +111,11 @@ func (l *Ledger) Append(block chain.Block) error {
 	for i, envelope := range block.Txs {
 		tx, err := chain.Verify(envelope)
 		if err != nil {
-			return fmt.Errorf("%w: transação %d: %v", chain.ErrInvalidBlock, i, err)
+			return Staged{}, fmt.Errorf("%w: transação %d: %v", chain.ErrInvalidBlock, i, err)
 		}
 		outcome, err := next.Apply(tx)
 		if err != nil {
-			return fmt.Errorf("%w: transação %d: %v", chain.ErrInvalidBlock, i, err)
+			return Staged{}, fmt.Errorf("%w: transação %d: %v", chain.ErrInvalidBlock, i, err)
 		}
 		receipts = append(receipts, Receipt{
 			Hash: tx.Hash, Height: block.Height, Confirmed: outcome.Confirmed,
@@ -104,10 +123,17 @@ func (l *Ledger) Append(block chain.Block) error {
 		})
 	}
 
-	l.blocks = append(l.blocks, block)
-	l.hashes = append(l.hashes, block.Hash())
-	l.state = next
-	for _, receipt := range receipts {
+	return Staged{block: block, hash: block.Hash(), state: next, receipts: receipts}, nil
+}
+
+func (l *Ledger) Commit(staged Staged) error {
+	if staged.state == nil || staged.block.Height != l.Height()+1 || staged.block.Previous != l.TipHash() {
+		return fmt.Errorf("%w: preparado sobre outra ponta da cadeia", chain.ErrInvalidBlock)
+	}
+	l.blocks = append(l.blocks, staged.block)
+	l.hashes = append(l.hashes, staged.hash)
+	l.state = staged.state
+	for _, receipt := range staged.receipts {
 		l.receipts[receipt.Hash] = receipt
 		if !receipt.Confirmed {
 			continue

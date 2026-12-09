@@ -9,6 +9,9 @@
 #   pkill -STOP -f 'coincoin-node -id n2'  congela o n2 (vivo, mas calado)
 #   pkill -CONT -f 'coincoin-node -id n2'  descongela o n2
 #
+# Cada nó grava a cadeia em data/<id>/ e a refaz ao subir de novo.
+# Para recomeçar do gênese, apague essa pasta com a rede parada.
+#
 # Para enviar uma transação (de dentro de node/):
 #   go run ./cmd/coincoin-tx -node http://127.0.0.1:8081 -amount 10
 set -euo pipefail

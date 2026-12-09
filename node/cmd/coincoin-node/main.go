@@ -27,12 +27,14 @@ func main() {
 
 	node, err := service.New(cfg, service.DefaultOptions(), logger)
 	if err != nil {
-		logger.Error("configuração inválida", "erro", err)
+		logger.Error("não foi possível iniciar o nó", "erro", err)
 		os.Exit(2)
 	}
+	defer node.Close()
 	listener, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		logger.Error("não foi possível escutar", "endereço", cfg.Listen, "erro", err)
+		node.Close()
 		os.Exit(1)
 	}
 
@@ -46,6 +48,7 @@ func main() {
 	logger.Info("nó iniciado", "listen", cfg.Listen, "api", cfg.API, "produtor", cfg.Producer, "peers", len(cfg.Peers))
 	if err := node.Serve(ctx, listener); err != nil {
 		logger.Error("rede encerrada com erro", "erro", err)
+		node.Close()
 		os.Exit(1)
 	}
 	logger.Info("nó encerrado")
