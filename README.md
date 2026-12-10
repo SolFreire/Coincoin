@@ -7,7 +7,7 @@ desenvolvida como projeto da disciplina de Sistemas Distribuídos (IFCE).
 
 | Pasta | Conteúdo | Estado |
 |---|---|---|
-| `app/` | Cliente iOS em Swift/UIKit (carteira e cliente leve) | Funcionando com nó simulado (mock) |
+| `app/` | Cliente iOS em Swift/UIKit (carteira e cliente leve) | Fala com os 4 nós via `NodePool` (`COINCOIN_NODES`, ADR 0021) ou com o mock |
 | `node/` | Nó validador em Go | Malha, gossip, consenso bizantino (Tendermint, n = 4, f = 1), API completa e persistência |
 | `api/` | Contrato HTTP entre app e nó: a fonte da verdade | Rascunho |
 | `deploy/` | Docker Compose da rede de nós | 4 nós em contêineres e experimento de ligação cortada |
