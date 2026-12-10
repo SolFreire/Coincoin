@@ -20,6 +20,19 @@ Os resultados vão para `experiments/resultados/<label>-<data>/`:
 - `resumo.md`: contagens, latência p50/p95/máxima, maior tempo sem bloco e a conferência.
 
 A saída é 0 se os invariantes valem, 1 se algum foi violado e 2 se o experimento não rodou.
+Com `-summary arquivo.csv`, cada rodada acrescenta uma linha com seus números a esse CSV.
+
+## Experimentos
+
+| Script | Fase | O que faz |
+|---|---|---|
+| `linha-de-base.sh` | 8b | Rede saudável no Docker, 1 a 16 workers, 3 repetições; cada rodada numa rede nova (`down -v`) |
+
+## Resultados
+
+- 8b, linha de base: `resultados/linha-de-base-20261210-162222/analise.md`. Até 16 workers a
+  vazão cresce linear (≈ 12 confirmadas/s por worker, 188/s com 16) e a latência fica em
+  ~90 ms (p95 ~110 ms), dominada pelo `IdleCheckInterval` de 100 ms; invariantes ok nas 15 rodadas.
 
 ## O que é medido
 

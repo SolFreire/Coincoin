@@ -105,6 +105,39 @@ func Markdown(label string, run *Run) string {
 
 func round(d time.Duration) time.Duration { return d.Round(time.Millisecond) }
 
+// AppendSummary acrescenta uma linha com os números da rodada a um CSV
+// compartilhado por várias rodadas (cria o arquivo com cabeçalho se faltar).
+func AppendSummary(path, label string, run *Run) error {
+	s := Summarize(run)
+	_, err := os.Stat(path)
+	fresh := os.IsNotExist(err)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	writer := csv.NewWriter(file)
+	if fresh {
+		_ = writer.Write([]string{"rotulo", "workers", "duracao_s", "enviadas", "confirmadas", "falharam", "recusadas",
+			"sem_confirmacao", "confirmadas_por_s", "p50_ms", "p95_ms", "max_ms", "blocos", "maior_parada_ms", "invariantes"})
+	}
+	invariants := "ok"
+	if Violated(run.Checks) {
+		invariants = "VIOLADO"
+	}
+	_ = writer.Write([]string{
+		label, strconv.Itoa(run.Config.Workers), strconv.FormatFloat(run.LoadEnd.Sub(run.Start).Seconds(), 'f', 1, 64),
+		strconv.Itoa(s.Sent), strconv.Itoa(s.Confirmed), strconv.Itoa(s.Failed), strconv.Itoa(s.Refused),
+		strconv.Itoa(s.Unconfirmed), strconv.FormatFloat(s.PerSecond, 'f', 2, 64),
+		millis(s.P50), millis(s.P95), millis(s.Max), strconv.FormatUint(s.Blocks, 10), millis(s.LongestStall), invariants,
+	})
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		file.Close()
+		return err
+	}
+	return file.Close()
+}
+
 // Violated diz se algum invariante falhou.
 func Violated(checks []Check) bool {
 	for _, check := range checks {

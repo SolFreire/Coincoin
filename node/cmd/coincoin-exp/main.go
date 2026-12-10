@@ -29,6 +29,7 @@ func main() {
 	poll := flag.Duration("poll", 100*time.Millisecond, "intervalo entre consultas de GET /tx/{hash}")
 	sample := flag.Duration("sample", 250*time.Millisecond, "intervalo entre leituras de /health")
 	total := flag.Uint64("total", state.FaucetBalance, "soma esperada dos saldos (gênese padrão)")
+	summary := flag.String("summary", "", "CSV onde acrescentar uma linha com os números desta rodada")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -51,6 +52,12 @@ func main() {
 		os.Exit(2)
 	}
 	fmt.Print(experiment.Markdown(*label, run))
+	if *summary != "" {
+		if err := experiment.AppendSummary(*summary, *label, run); err != nil {
+			fmt.Fprintln(os.Stderr, "erro ao gravar o resumo:", err)
+			os.Exit(2)
+		}
+	}
 	fmt.Println("\nresultados em", dir)
 	if experiment.Violated(run.Checks) {
 		os.Exit(1)

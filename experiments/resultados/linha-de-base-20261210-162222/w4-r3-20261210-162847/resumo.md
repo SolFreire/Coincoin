@@ -1,0 +1,34 @@
+# Experimento: w4-r3
+
+- Início: 2026-12-10T16:28:47-03:00
+- Nós: http://127.0.0.1:8081, http://127.0.0.1:8082, http://127.0.0.1:8083, http://127.0.0.1:8084
+- Carga: 4 workers em laço fechado, 30s de carga + até 20s de espera, 1 CC por transferência
+
+## Transações
+
+| Enviadas | Confirmadas | Falharam | Recusadas | Sem confirmação | Confirmadas/s |
+|---|---|---|---|---|---|
+| 1963 | 1963 | 0 | 0 | 0 | 65.43 |
+
+## Latência de confirmação (envio → confirmada)
+
+| p50 | p95 | máxima |
+|---|---|---|
+| 68ms | 111ms | 124ms |
+
+## Vivacidade
+
+- Blocos durante o experimento: 513
+- Maior tempo sem bloco novo durante a carga: 251ms (a partir de 0s)
+
+## Conferência
+
+| Verificação | Resultado | Detalhe |
+|---|---|---|
+| Coleta | ok | todos os nós na mesma altura |
+| Acordo (mesmo bloco em cada altura) | ok | 514 alturas, 1542 comparações |
+| Sem duplicação | ok | 1967 transações distintas |
+| Confirmadas estão na cadeia | ok | 1963 confirmadas conferidas |
+| Conservação dos saldos | ok | soma 1000000 em 4 nós |
+
+A conservação supõe uma rede nova (gênese padrão) em que só este experimento movimentou CC.
