@@ -147,6 +147,9 @@ conhecida pode estar `confirmed` ou `failed`, não só `pending`.
   "producer": "n1", "txRoot": "<64 hex>", "txs": ["<64 hex>", "..."] }
 ```
 - `txs`: hashes das transações do bloco, na ordem em que foram aplicadas.
+- `producer`: o validador que propôs o bloco na rodada em que ele foi decidido. Quem
+  decidiu foi um quórum de validadores (ADR 0020); o certificado com os votos circula entre
+  os nós e não aparece nesta resposta.
 - Altura desconhecida: 404 `BLOCK_NOT_FOUND`.
 
 ## Bloco

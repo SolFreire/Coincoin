@@ -8,7 +8,7 @@ desenvolvida como projeto da disciplina de Sistemas Distribuídos (IFCE).
 | Pasta | Conteúdo | Estado |
 |---|---|---|
 | `app/` | Cliente iOS em Swift/UIKit (carteira e cliente leve) | Funcionando com nó simulado (mock) |
-| `node/` | Nó validador em Go | Malha, gossip, blocos de um produtor provisório (n1) e `POST /tx`; sem consenso ainda |
+| `node/` | Nó validador em Go | Malha, gossip, consenso bizantino (Tendermint, n = 4, f = 1), API completa e persistência |
 | `api/` | Contrato HTTP entre app e nó: a fonte da verdade | Rascunho |
 | `deploy/` | Docker Compose da rede de nós | 4 nós em contêineres e experimento de ligação cortada |
 | `experiments/` | Scripts e resultados dos experimentos de falha | Não iniciado |
@@ -44,6 +44,13 @@ Em outro terminal, para ver o detector de falhas agir:
 pkill -9 -f 'coincoin-node -id n3'      # n3 cai: os outros percebem na hora
 pkill -STOP -f 'coincoin-node -id n2'   # n2 congela: suspeito em ~3 s, derrubado em ~6 s
 pkill -CONT -f 'coincoin-node -id n2'   # n2 volta e é reconectado
+```
+
+Com um validador bizantino (fase 7): os três honestos continuam decidindo os mesmos blocos.
+
+```bash
+BIZANTINO=n4=equivocate scripts/rede-local.sh   # n4 diz coisas diferentes a pares diferentes
+BIZANTINO=n4=silent scripts/rede-local.sh       # n4 não vota
 ```
 
 Para enviar uma transação de teste (com a rede no ar):

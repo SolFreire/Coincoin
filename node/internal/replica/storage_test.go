@@ -26,7 +26,7 @@ func openStore(t *testing.T, dir string) (*store.Store, []chain.Block) {
 	return s, contents.Blocks
 }
 
-func TestProdutorNaoAnunciaBlocoQueNaoGravou(t *testing.T) {
+func TestDecisaoNaoAnunciaBlocoQueNaoGravou(t *testing.T) {
 	r, transport, pool := newReplica(t, "n1", "n2")
 	storage := &failingStorage{}
 	if err := r.Restore(nil, storage); err != nil {
@@ -34,7 +34,9 @@ func TestProdutorNaoAnunciaBlocoQueNaoGravou(t *testing.T) {
 	}
 	pool.txs = []chain.Tx{faucetTx(t, 10, 0)}
 
-	r.Produce()
+	if err := r.Decide(decided(t, r)); err == nil {
+		t.Error("Decide não avisou a falha de gravação (o consenso precisa tentar de novo)")
+	}
 
 	if storage.calls != 1 {
 		t.Fatalf("gravação tentada %d vezes", storage.calls)
@@ -50,7 +52,7 @@ func TestProdutorNaoAnunciaBlocoQueNaoGravou(t *testing.T) {
 func TestReplicaNaoRepassaBlocoQueNaoGravou(t *testing.T) {
 	producer, _, producerPool := newReplica(t, "n1")
 	producerPool.txs = []chain.Tx{faucetTx(t, 10, 0)}
-	producer.Produce()
+	produce(t, producer)
 	block, _ := producer.Block(1)
 
 	follower, transport, _ := newReplica(t, "n2", "n3")
@@ -68,10 +70,10 @@ func TestReinicioRefazACadeiaDoDisco(t *testing.T) {
 	s, _ := openStore(t, dir)
 	first.Restore(nil, s)
 	pool.txs = []chain.Tx{faucetTx(t, 10, 0)}
-	first.Produce()
+	produce(t, first)
 	second := faucetTx(t, 5, 1)
 	pool.txs = []chain.Tx{second}
-	first.Produce()
+	produce(t, first)
 	s.Close()
 
 	restarted, _, _ := newReplica(t, "n1")
@@ -104,11 +106,11 @@ func TestBlocoAdulteradoNoDiscoImpedeOInicio(t *testing.T) {
 func TestCadeiaDeOutroGeneseNaoERefeita(t *testing.T) {
 	r, _, pool := newReplica(t, "n1")
 	pool.txs = []chain.Tx{faucetTx(t, 10, 0)}
-	r.Produce()
+	produce(t, r)
 	block, _ := r.Block(1)
 
 	empty := state.Genesis{Allocations: map[string]uint64{}}
-	other, err := New("n1", "n1", empty, &fakeTransport{}, &fakePool{}, DefaultOptions(), nil)
+	other, err := New("n1", labValidators.VerifyCommit, empty, &fakeTransport{}, &fakePool{}, DefaultOptions(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

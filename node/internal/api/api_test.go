@@ -16,8 +16,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SolFreire/Coincoin/node/internal/chain"
+	"github.com/SolFreire/Coincoin/node/internal/consensus"
 	"github.com/SolFreire/Coincoin/node/internal/gossip"
 	"github.com/SolFreire/Coincoin/node/internal/p2p"
 	"github.com/SolFreire/Coincoin/node/internal/replica"
@@ -31,6 +33,25 @@ var (
 	_ Pool  = (*gossip.Gossip)(nil)
 	_ Chain = (*replica.Replica)(nil)
 )
+
+var labValidators, _ = consensus.LabValidatorSet([]string{"n1", "n2", "n3", "n4"})
+
+// produce faz o papel do consenso: monta um bloco com o que está pendente e o
+// decide com um certificado de laboratório.
+func produce(t *testing.T, r *replica.Replica) {
+	t.Helper()
+	block := r.BuildProposal("n1", time.Now().Unix())
+	if len(block.Txs) == 0 {
+		return
+	}
+	decided, err := consensus.LabCommit(block, 0, "n1", "n2", "n3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Decide(decided); err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+}
 
 type noPeers struct{}
 
@@ -50,7 +71,7 @@ func newHarness(t *testing.T, funded ...string) harness {
 		genesis.Allocations[address] = 1_000
 	}
 	txs := gossip.New(noPeers{}, gossip.DefaultOptions(), logger)
-	r, err := replica.New("n1", "n1", genesis, noPeers{}, txs, replica.DefaultOptions(), logger)
+	r, err := replica.New("n1", labValidators.VerifyCommit, genesis, noPeers{}, txs, replica.DefaultOptions(), logger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +212,7 @@ func TestTransacaoPassaDePendenteAConfirmada(t *testing.T) {
 		t.Errorf("antes do bloco = %v", tx)
 	}
 
-	h.chain.Produce()
+	produce(t, h.chain)
 
 	if _, tx := h.get(t, "/tx/"+hash); tx["status"] != "confirmed" || tx["height"] != 1.0 {
 		t.Errorf("depois do bloco = %v", tx)
@@ -233,7 +254,7 @@ func TestGastoDuploFalhaNoBlocoEApareceComoFailed(t *testing.T) {
 	h.post(t, first)
 	h.post(t, second)
 
-	h.chain.Produce()
+	produce(t, h.chain)
 
 	if _, tx := h.get(t, "/tx/"+firstHash); tx["status"] != "confirmed" {
 		t.Errorf("primeira = %v", tx)
@@ -256,7 +277,7 @@ func TestHistoricoNaoCortaBlocoAoMeio(t *testing.T) {
 				t.Fatalf("nonce %d = %d", nonce, status)
 			}
 		}
-		h.chain.Produce()
+		produce(t, h.chain)
 	}
 	block(0)
 	block(1, 2, 3)
@@ -283,7 +304,7 @@ func TestBlocos(t *testing.T) {
 	h := newHarness(t)
 	body, hash := faucetBody(t, 5, 0)
 	h.post(t, body)
-	h.chain.Produce()
+	produce(t, h.chain)
 
 	_, latest := h.get(t, "/blocks/latest")
 	_, first := h.get(t, "/blocks/1")
@@ -354,7 +375,7 @@ func TestHealthIdentificaONoEAAltura(t *testing.T) {
 	h := newHarness(t)
 	body, _ := faucetBody(t, 1, 0)
 	h.post(t, body)
-	h.chain.Produce()
+	produce(t, h.chain)
 
 	status, health := h.get(t, "/health")
 	if status != 200 || health["nodeId"] != "n1" || health["status"] != "ok" || health["height"] != 1.0 {

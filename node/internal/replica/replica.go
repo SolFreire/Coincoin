@@ -25,14 +25,16 @@ const (
 var ErrStorage = errors.New("falha ao gravar o bloco em disco")
 
 type Options struct {
-	BlockInterval  time.Duration
 	StatusInterval time.Duration
 	MaxBatch       int
 }
 
 func DefaultOptions() Options {
-	return Options{BlockInterval: 2 * time.Second, StatusInterval: 5 * time.Second, MaxBatch: 50}
+	return Options{StatusInterval: 5 * time.Second, MaxBatch: 50}
 }
+
+// Verifier confere o certificado de um bloco decidido (consensus.VerifyCommit).
+type Verifier func(block chain.Block) error
 
 type Transport interface {
 	Send(peerID string, message wire.Message) error
@@ -50,12 +52,11 @@ type Storage interface {
 
 type Replica struct {
 	id        string
-	producer  string
+	verify    Verifier
 	transport Transport
 	pool      Pool
 	options   Options
 	logger    *slog.Logger
-	now       func() time.Time
 
 	mu      sync.Mutex
 	ledger  *ledger.Ledger
@@ -71,7 +72,12 @@ type getBlocks struct {
 	From uint64 `json:"from"`
 }
 
-func New(id, producer string, genesis state.Genesis, transport Transport, pool Pool, options Options, logger *slog.Logger) (*Replica, error) {
+// New cria a réplica. verify confere o certificado dos blocos que chegam pela
+// sincronização: um bloco só é aceito de um par se um quórum o decidiu.
+func New(id string, verify Verifier, genesis state.Genesis, transport Transport, pool Pool, options Options, logger *slog.Logger) (*Replica, error) {
+	if verify == nil {
+		return nil, errors.New("réplica sem verificador de certificado")
+	}
 	l, err := ledger.New(genesis)
 	if err != nil {
 		return nil, err
@@ -80,8 +86,8 @@ func New(id, producer string, genesis state.Genesis, transport Transport, pool P
 		logger = slog.Default()
 	}
 	return &Replica{
-		id: id, producer: producer, transport: transport, pool: pool,
-		options: options, logger: logger, now: time.Now, ledger: l,
+		id: id, verify: verify, transport: transport, pool: pool,
+		options: options, logger: logger, ledger: l,
 	}, nil
 }
 
@@ -158,8 +164,6 @@ func (r *Replica) Settled(hash string) bool {
 }
 
 func (r *Replica) Run(ctx context.Context, inbox <-chan p2p.Envelope) {
-	produce := time.NewTicker(r.options.BlockInterval)
-	defer produce.Stop()
 	status := time.NewTicker(r.options.StatusInterval)
 	defer status.Stop()
 
@@ -172,39 +176,63 @@ func (r *Replica) Run(ctx context.Context, inbox <-chan p2p.Envelope) {
 				return
 			}
 			r.Handle(received)
-		case <-produce.C:
-			if r.id == r.producer {
-				r.Produce()
-			}
 		case <-status.C:
 			r.announceTip()
 		}
 	}
 }
 
-func (r *Replica) Produce() {
+// BuildProposal monta, com as transações pendentes, o bloco que este nó
+// proporia agora. Não muda nada: o bloco só entra na cadeia se for decidido.
+func (r *Replica) BuildProposal(producer string, timestamp int64) chain.Block {
+	candidates := r.pool.Pending()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ledger.Build(producer, timestamp, candidates)
+}
+
+// HasPending diz se há transação que entraria num bloco agora. Transações
+// que esperam um nonce anterior não contam: elas não acordam o consenso.
+func (r *Replica) HasPending() bool {
 	candidates := r.pool.Pending()
 	if len(candidates) == 0 {
-		return
+		return false
 	}
 	r.mu.Lock()
-	block := r.ledger.Build(r.id, r.now().Unix(), candidates)
-	if len(block.Txs) == 0 {
+	defer r.mu.Unlock()
+	return len(r.ledger.Build(r.id, 0, candidates).Txs) > 0
+}
+
+// CheckProposal diz se o bloco encadeia no topo e se todas as transações
+// valem nessa ordem, sem aplicar nada.
+func (r *Replica) CheckProposal(block chain.Block) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, err := r.ledger.Check(block)
+	return err
+}
+
+// Decide grava e aplica um bloco que o consenso decidiu (com certificado) e o
+// espalha. Se a sincronização já trouxe esse bloco, não faz nada.
+func (r *Replica) Decide(block chain.Block) error {
+	if err := r.verify(block); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	if block.Height <= r.ledger.Height() {
 		r.mu.Unlock()
-		r.prune(candidates)
-		return
+		return nil
 	}
 	if err := r.commit(block); err != nil {
 		r.mu.Unlock()
-		r.logger.Error("bloco produzido não foi aceito; nada foi anunciado", "erro", err)
-		return
+		return err
 	}
 	r.mu.Unlock()
 
-	r.logger.Info("bloco produzido", "altura", block.Height, "transações", len(block.Txs))
 	r.pool.Remove(block.TxHashes()...)
 	r.prune(r.pool.Pending())
 	r.broadcast(block, "")
+	return nil
 }
 
 func (r *Replica) Handle(received p2p.Envelope) {
@@ -224,20 +252,24 @@ func (r *Replica) handleBlock(received p2p.Envelope) {
 		r.logger.Warn("bloco ilegível", "de", received.From)
 		return
 	}
-	if block.Producer != r.producer {
-		r.logger.Warn("bloco de produtor não autorizado", "de", received.From, "produtor", block.Producer)
+	height := r.Height()
+	switch {
+	case block.Height <= height:
+		return
+	case block.Height > height+1:
+		r.request(received.From, height+1)
+		return
+	}
+	// Só agora, que o bloco seria aplicado, as assinaturas são conferidas: é
+	// a parte cara, e um par não pode forçar o nó a fazê-la à toa.
+	if err := r.verify(block); err != nil {
+		r.logger.Warn("bloco sem certificado válido", "de", received.From, "altura", block.Height, "erro", err)
 		return
 	}
 
 	r.mu.Lock()
-	height := r.ledger.Height()
-	switch {
-	case block.Height <= height:
-		r.mu.Unlock()
-		return
-	case block.Height > height+1:
-		r.mu.Unlock()
-		r.request(received.From, height+1)
+	if block.Height != r.ledger.Height()+1 {
+		r.mu.Unlock() // o consenso aplicou esse bloco enquanto as assinaturas eram conferidas
 		return
 	}
 	err := r.commit(block)

@@ -45,7 +45,7 @@ func main() {
 		}
 	}()
 
-	logger.Info("nó iniciado", "listen", cfg.Listen, "api", cfg.API, "produtor", cfg.Producer, "peers", len(cfg.Peers))
+	logger.Info("nó iniciado", "listen", cfg.Listen, "api", cfg.API, "validadores", cfg.Validators, "peers", len(cfg.Peers))
 	if err := node.Serve(ctx, listener); err != nil {
 		logger.Error("rede encerrada com erro", "erro", err)
 		node.Close()

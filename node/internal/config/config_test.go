@@ -18,16 +18,16 @@ func TestParseAceitaConfiguracaoCompleta(t *testing.T) {
 	}
 
 	want := Config{
-		ID:       "n1",
-		Listen:   "127.0.0.1:7001",
-		API:      "127.0.0.1:8081",
-		Producer: "n1",
-		Data:     "data/n1",
+		ID:     "n1",
+		Listen: "127.0.0.1:7001",
+		API:    "127.0.0.1:8081",
+		Data:   "data/n1",
 		Peers: []Peer{
 			{ID: "n2", Address: "127.0.0.1:7002"},
 			{ID: "n3", Address: "127.0.0.1:7003"},
 			{ID: "n4", Address: "127.0.0.1:7004"},
 		},
+		Validators: []string{"n1", "n2", "n3", "n4"},
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("config = %+v; esperado %+v", cfg, want)
@@ -79,7 +79,8 @@ func TestParseRecusaConfiguracaoInvalida(t *testing.T) {
 		{"listen sem porta", []string{"-id", "n1", "-listen", "127.0.0.1"}, "-listen"},
 		{"listen sem host", []string{"-id", "n1", "-listen", ":7001"}, "-listen"},
 		{"api sem porta", []string{"-id", "n1", "-api", "127.0.0.1"}, "-api"},
-		{"produtor vazio", []string{"-id", "n1", "-producer", ""}, "-producer"},
+		{"comportamento bizantino desconhecido", []string{"-id", "n1", "-byzantine", "mentir"}, "-byzantine"},
+		{"validador repetido", []string{"-id", "n1", "-validators", "n1,n2,n1"}, "repetido"},
 		{"par sem id", []string{"-id", "n1", "-peers", "127.0.0.1:7002"}, "-peers"},
 		{"par com endereço inválido", []string{"-id", "n1", "-peers", "n2@localhost"}, "-peers"},
 		{"par repetido", []string{"-id", "n1", "-peers", "n2@127.0.0.1:7002,n2@127.0.0.1:7003"}, "repetido"},
@@ -96,5 +97,23 @@ func TestParseRecusaConfiguracaoInvalida(t *testing.T) {
 				t.Errorf("erro %q não menciona %q", err, c.want)
 			}
 		})
+	}
+}
+
+func TestValidadoresPadraoSaoONoEOsPares(t *testing.T) {
+	cfg, err := Parse([]string{"-id", "n3", "-peers", "n4@127.0.0.1:7004,n1@127.0.0.1:7001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cfg.Validators, []string{"n1", "n3", "n4"}) {
+		t.Errorf("validadores = %v", cfg.Validators)
+	}
+
+	cfg, err = Parse([]string{"-id", "obs", "-validators", "n2,n1", "-peers", "n1@127.0.0.1:7001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cfg.Validators, []string{"n1", "n2"}) {
+		t.Errorf("validadores explícitos = %v", cfg.Validators)
 	}
 }

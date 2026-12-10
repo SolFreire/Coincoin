@@ -1,6 +1,7 @@
 # 0016 — Produtor de blocos provisório e sincronização da cadeia
 
-- Status: aceita (provisória: substituída pelo consenso na fase 7)
+- Status: substituída pelo ADR 0020 (consenso bizantino). A sincronização descrita aqui
+  continua valendo, agora exigindo certificado de commit em cada bloco.
 - Data: 2026-12-09
 
 ## Contexto e problema

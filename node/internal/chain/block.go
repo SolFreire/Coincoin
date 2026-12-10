@@ -23,6 +23,24 @@ type Block struct {
 	Producer  string     `json:"producer"`
 	TxRoot    string     `json:"txRoot"`
 	Txs       []Envelope `json:"txs"`
+	// Commit é o certificado de que o bloco foi decidido: os precommits de um
+	// quórum de validadores. Fica fora do hash, como as assinaturas das
+	// transações: o hash identifica o conteúdo, o certificado prova a decisão.
+	// O gênese não tem; um bloco proposto e ainda não decidido também não.
+	Commit *Commit `json:"commit,omitempty"`
+}
+
+// Commit reúne os precommits que decidiram um bloco numa rodada.
+type Commit struct {
+	Round      int64       `json:"round"`
+	Signatures []CommitSig `json:"signatures"`
+}
+
+// CommitSig é o precommit de um validador: a assinatura sobre (altura,
+// rodada, hash do bloco), no formato do pacote consensus.
+type CommitSig struct {
+	Validator string `json:"validator"`
+	Signature []byte `json:"signature"`
 }
 
 func GenesisBlock(initialState string) Block {

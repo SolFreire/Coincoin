@@ -12,9 +12,9 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/SolFreire/Coincoin/node/internal/chain"
+	"github.com/SolFreire/Coincoin/node/internal/consensus"
 	"github.com/SolFreire/Coincoin/node/internal/p2p"
 	"github.com/SolFreire/Coincoin/node/internal/state"
 	"github.com/SolFreire/Coincoin/node/internal/wire"
@@ -95,13 +95,33 @@ func newReplica(t *testing.T, id string, peers ...string) (*Replica, *fakeTransp
 	t.Helper()
 	transport := &fakeTransport{peers: peers}
 	pool := &fakePool{}
-	r, err := New(id, "n1", state.DefaultGenesis(), transport, pool, DefaultOptions(),
+	r, err := New(id, labValidators.VerifyCommit, state.DefaultGenesis(), transport, pool, DefaultOptions(),
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.now = func() time.Time { return time.Unix(1_800_000_000, 0) }
 	return r, transport, pool
+}
+
+var labValidators, _ = consensus.LabValidatorSet([]string{"n1", "n2", "n3", "n4"})
+
+// decided monta, com o que está pendente, o bloco que r proporia, com um
+// certificado de laboratório (precommits de n1, n2 e n3).
+func decided(t *testing.T, r *Replica) chain.Block {
+	t.Helper()
+	block, err := consensus.LabCommit(r.BuildProposal("n1", 1_800_000_000), 0, "n1", "n2", "n3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return block
+}
+
+// produce faz o papel do consenso: decide o bloco com o que está pendente.
+func produce(t *testing.T, r *Replica) {
+	t.Helper()
+	if err := r.Decide(decided(t, r)); err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
 }
 
 func blockMessage(t *testing.T, from string, block chain.Block) p2p.Envelope {
@@ -119,12 +139,12 @@ func decodeBlock(t *testing.T, message wire.Message) chain.Block {
 	return block
 }
 
-func TestProdutorMontaAplicaEEspalha(t *testing.T) {
+func TestBlocoDecididoEAplicadoEspalhadoELimpaOPool(t *testing.T) {
 	r, transport, pool := newReplica(t, "n1", "n2", "n3")
 	tx := faucetTx(t, 10, 0)
 	pool.txs = []chain.Tx{tx}
 
-	r.Produce()
+	produce(t, r)
 
 	if r.Height() != 1 || r.Account(bob).Balance != 10 {
 		t.Errorf("altura %d, destino %d", r.Height(), r.Account(bob).Balance)
@@ -137,13 +157,20 @@ func TestProdutorMontaAplicaEEspalha(t *testing.T) {
 	}
 }
 
-func TestProdutorSemTransacoesNaoCriaBloco(t *testing.T) {
-	r, transport, _ := newReplica(t, "n1", "n2")
+func TestSemTransacaoAplicavelNaoHaOQuePropor(t *testing.T) {
+	r, _, pool := newReplica(t, "n1", "n2")
+	if r.HasPending() || len(r.BuildProposal("n1", 1).Txs) != 0 {
+		t.Error("pool vazio, mas há algo a propor")
+	}
 
-	r.Produce()
+	pool.txs = []chain.Tx{faucetTx(t, 10, 1)} // nonce 1 sem o 0: ainda não entra em bloco
+	if r.HasPending() {
+		t.Error("uma transação à espera do nonce anterior acordou o consenso")
+	}
 
-	if r.Height() != 0 || len(transport.of(TypeBlock)) != 0 {
-		t.Error("produziu bloco vazio")
+	pool.txs = append(pool.txs, faucetTx(t, 10, 0))
+	if !r.HasPending() || len(r.BuildProposal("n1", 1).Txs) != 2 {
+		t.Error("com o nonce 0 chegando, as duas deveriam entrar")
 	}
 }
 
@@ -151,7 +178,7 @@ func TestReplicaAplicaRepassaELimpaOPool(t *testing.T) {
 	producer, transport, pool := newReplica(t, "n1", "n2")
 	tx := faucetTx(t, 10, 0)
 	pool.txs = []chain.Tx{tx}
-	producer.Produce()
+	produce(t, producer)
 	block := decodeBlock(t, transport.of(TypeBlock)[0].message)
 
 	replica, replicaTransport, replicaPool := newReplica(t, "n2", "n1", "n3", "n4")
@@ -179,18 +206,24 @@ func TestReplicaAplicaRepassaELimpaOPool(t *testing.T) {
 	}
 }
 
-func TestBlocoDeOutroProdutorEIgnorado(t *testing.T) {
-	impostor, transport, pool := newReplica(t, "n3", "n2")
+func TestBlocoSemCertificadoDeQuorumEIgnorado(t *testing.T) {
+	source, _, pool := newReplica(t, "n3")
 	pool.txs = []chain.Tx{faucetTx(t, 10, 0)}
-	impostor.producer = "n3"
-	impostor.Produce()
-	block := decodeBlock(t, transport.of(TypeBlock)[0].message)
+	block := source.BuildProposal("n3", 1_800_000_000)
 
-	replica, _, _ := newReplica(t, "n2", "n3")
-	replica.Handle(blockMessage(t, "n3", block))
+	twoSigners, _ := consensus.LabCommit(block, 0, "n3", "n4")
+	forged, _ := consensus.LabCommit(block, 0, "n1", "n2", "n3")
+	forged.Commit.Signatures[0].Validator = "n4" // assinatura de n1 apresentada como de n4
 
-	if replica.Height() != 0 {
-		t.Error("aceitou bloco de quem não é o produtor")
+	cases := map[string]chain.Block{"sem certificado": block, "dois de quatro": twoSigners, "assinatura trocada": forged}
+	for name, candidate := range cases {
+		t.Run(name, func(t *testing.T) {
+			replica, transport, _ := newReplica(t, "n2", "n1")
+			replica.Handle(blockMessage(t, "n3", candidate))
+			if replica.Height() != 0 || len(transport.of(TypeBlock)) != 0 {
+				t.Error("aceitou ou repassou um bloco que nenhum quórum decidiu")
+			}
+		})
 	}
 }
 
@@ -198,7 +231,7 @@ func TestBuracoNaAlturaPedeOsBlocosQueFaltam(t *testing.T) {
 	producer, transport, pool := newReplica(t, "n1", "n2")
 	for nonce := range uint64(3) {
 		pool.txs = []chain.Tx{faucetTx(t, 1, nonce)}
-		producer.Produce()
+		produce(t, producer)
 	}
 	blocks := transport.of(TypeBlock)
 

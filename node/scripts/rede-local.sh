@@ -14,6 +14,9 @@
 #
 # Para enviar uma transação (de dentro de node/):
 #   go run ./cmd/coincoin-tx -node http://127.0.0.1:8081 -amount 10
+#
+# Para pôr um validador bizantino na rede (fase 7):
+#   BIZANTINO=n4=equivocate scripts/rede-local.sh    (ou n4=silent)
 set -euo pipefail
 
 count="${1:-4}"
@@ -31,12 +34,18 @@ peers_except() {
 	echo "${list%,}"
 }
 
+BIZANTINO="${BIZANTINO:-}"
+byzantine_id="${BIZANTINO%%=*}"
+byzantine_mode="${BIZANTINO#*=}"
+
 pids=()
 trap 'kill -INT "${pids[@]}" 2>/dev/null; wait' INT TERM EXIT
 
 for ((i = 1; i <= count; i++)); do
+	extra=()
+	[[ -n "${BIZANTINO:-}" && "n$i" == "$byzantine_id" ]] && extra=(-byzantine "$byzantine_mode")
 	bin/coincoin-node -id "n$i" -listen "127.0.0.1:$((base_port + i))" -api "127.0.0.1:$((8080 + i))" \
-		-peers "$(peers_except "$i")" &
+		-peers "$(peers_except "$i")" ${extra[@]+"${extra[@]}"} &
 	pids+=($!)
 done
 

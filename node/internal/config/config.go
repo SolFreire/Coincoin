@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -15,12 +16,17 @@ type Peer struct {
 }
 
 type Config struct {
-	ID       string
-	Listen   string
-	API      string
-	Producer string
-	Data     string
-	Peers    []Peer
+	ID     string
+	Listen string
+	API    string
+	Data   string
+	Peers  []Peer
+	// Validators são os ids que votam no consenso, em ordem. Por padrão, este
+	// nó e todos os pares. Um nó fora da lista só acompanha a cadeia.
+	Validators []string
+	// Byzantine liga um comportamento bizantino para experimentos: "silent"
+	// ou "equivocate". Vazio é o honesto.
+	Byzantine string
 }
 
 func Parse(args []string) (Config, error) {
@@ -28,14 +34,15 @@ func Parse(args []string) (Config, error) {
 	id := flags.String("id", "", "identificador deste nó (ex.: n1)")
 	listen := flags.String("listen", "127.0.0.1:7001", "endereço TCP onde este nó escuta")
 	api := flags.String("api", "127.0.0.1:8081", "endereço HTTP da API do contrato")
-	producer := flags.String("producer", "n1", "id do nó que produz os blocos (provisório até o consenso)")
+	validators := flags.String("validators", "", "ids que votam no consenso, separados por vírgula (padrão: este nó e os pares)")
+	byzantine := flags.String("byzantine", "", "SÓ PARA EXPERIMENTOS: silent (não vota) ou equivocate (diz coisas diferentes a pares diferentes)")
 	data := flags.String("data", "data", "pasta dos dados; cada nó usa a subpasta com o seu id (vazio: só memória)")
 	peers := flags.String("peers", "", "outros nós, separados por vírgula (ex.: n2@127.0.0.1:7002,n3@127.0.0.1:7003)")
 	if err := flags.Parse(args); err != nil {
 		return Config{}, err
 	}
 
-	cfg := Config{ID: *id, Listen: *listen, API: *api, Producer: *producer}
+	cfg := Config{ID: *id, Listen: *listen, API: *api, Byzantine: *byzantine}
 	if cfg.ID == "" {
 		return Config{}, errors.New("-id é obrigatório")
 	}
@@ -45,8 +52,10 @@ func Parse(args []string) (Config, error) {
 	if err := checkAddress(cfg.API); err != nil {
 		return Config{}, fmt.Errorf("-api: %w", err)
 	}
-	if cfg.Producer == "" {
-		return Config{}, errors.New("-producer não pode ser vazio")
+	switch cfg.Byzantine {
+	case "", "silent", "equivocate":
+	default:
+		return Config{}, fmt.Errorf("-byzantine: %q desconhecido (use silent ou equivocate)", cfg.Byzantine)
 	}
 	if *data != "" {
 		if !filepath.IsLocal(cfg.ID) {
@@ -66,6 +75,19 @@ func Parse(args []string) (Config, error) {
 		}
 		seen[peer.ID] = true
 		cfg.Peers = append(cfg.Peers, peer)
+	}
+
+	if *validators == "" {
+		cfg.Validators = append(cfg.Validators, cfg.ID)
+		for _, peer := range cfg.Peers {
+			cfg.Validators = append(cfg.Validators, peer.ID)
+		}
+	} else {
+		cfg.Validators = splitList(*validators)
+	}
+	slices.Sort(cfg.Validators)
+	if len(slices.Compact(slices.Clone(cfg.Validators))) != len(cfg.Validators) {
+		return Config{}, errors.New("-validators: id repetido")
 	}
 	return cfg, nil
 }
