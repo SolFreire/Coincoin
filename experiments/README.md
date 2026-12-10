@@ -1,0 +1,47 @@
+# Experimentos de falha (fase 8)
+
+Cada experimento roda o `coincoin-exp` contra a rede enquanto uma falha é injetada por fora
+(queda, partição, atraso, nó bizantino). A ferramenta não injeta falhas: só gera carga, mede
+e confere.
+
+## Como rodar
+
+Com a rede no ar e **nova** (gênese padrão, sem outras transações), de dentro de `node/`:
+
+```
+go run ./cmd/coincoin-exp -label base -duration 30s
+```
+
+Os resultados vão para `experiments/resultados/<label>-<data>/`:
+
+- `txs.csv`: uma linha por transação: worker, hash, nonce, quando foi enviada e concluída
+  (ms desde o início da carga), latência, resultado, altura, tentativas e o nó que respondeu.
+- `alturas.csv`: o `/health` de cada nó a cada 250 ms (`-sample`).
+- `resumo.md`: contagens, latência p50/p95/máxima, maior tempo sem bloco e a conferência.
+
+A saída é 0 se os invariantes valem, 1 se algum foi violado e 2 se o experimento não rodou.
+
+## O que é medido
+
+- **Carga em laço fechado:** cada worker tem a própria conta (semente
+  `coincoin/exp/remetente/<i>`, abastecida pela torneira) e só envia a próxima transferência
+  depois que a anterior confirma. Mais workers = mais carga.
+- **Latência de confirmação:** do primeiro envio até `GET /tx/{hash}` responder `confirmed`.
+  A resolução é o `-poll` (padrão 100 ms): valores abaixo disso não são medidos.
+- **Failover do cliente:** erro de rede passa para o próximo nó; 404 faz reenviar os mesmos
+  bytes (envio idempotente). O worker fica no nó que funcionou.
+
+## O que é conferido no fim
+
+Depois que os nós no ar param na mesma altura (até 30 s), a ferramenta lê de cada um a cadeia
+inteira e os saldos das contas do experimento.
+
+| Verificação | Tipo | Falhou quer dizer |
+|---|---|---|
+| Acordo | invariante | dois nós honestos com blocos diferentes na mesma altura |
+| Sem duplicação | invariante | uma transação aplicada duas vezes |
+| Confirmadas estão na cadeia | invariante | o nó disse `confirmed` e o bloco não a tem |
+| Conservação dos saldos | invariante | CC criado ou destruído |
+| Coleta | aviso | algum nó fora do ar no fim ou alturas diferentes: conferido só o que deu |
+
+A conservação soma só a torneira e as contas do experimento; por isso a rede precisa ser nova.

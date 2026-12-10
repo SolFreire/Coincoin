@@ -27,6 +27,7 @@ bizantino (n = 4, f = 1, quórum 2f + 1) e atende o app pela API HTTP de `api/co
 ```
 cmd/coincoin-node/   binário: lê flags, liga as camadas, trata Ctrl+C
 cmd/coincoin-tx/     ferramenta de teste: assina uma transferência e envia ao POST /tx
+cmd/coincoin-exp/    experimentos (fase 8): carga, latência de confirmação e invariantes
 internal/config/     flags -id, -listen, -api, -data, -peers, -validators, -byzantine
 internal/wire/       framing (4 bytes + JSON) e envelope {type, payload} — ADR 0010
 internal/p2p/        conexões entre nós, hello, ping/pong, detector de falhas — ADR 0011
@@ -39,6 +40,7 @@ internal/state/      contas, saldos, nonces e gênese — ADR 0014
 internal/store/      log de blocos em disco (CRC, fsync, recuperação, trava) — ADR 0018
 internal/consensus/  Tendermint: validadores, propostas, votos, quórum, rodadas, certificado — ADR 0020
 internal/api/        servidor HTTP do contrato (todos os endpoints)
+internal/experiment/ cliente HTTP, carga em laço fechado, coleta e conferência da fase 8
 scripts/             rede-local.sh: sobe N nós no loopback
 ```
 
@@ -131,6 +133,8 @@ scripts/             rede-local.sh: sobe N nós no loopback
 - Enviar transação: `go run ./cmd/coincoin-tx -node http://127.0.0.1:8081 -amount 10`
   (sem `-nonce`, consulta o próximo em `GET /accounts`; só vê os confirmados, então duas
   seguidas antes do bloco precisam de `-nonce`).
+- Experimento: `go run ./cmd/coincoin-exp -label base -duration 30s` contra uma rede nova;
+  resultados em `experiments/resultados/`. Veja `experiments/README.md`.
 - Docker: `deploy/docker-compose.yml` (4 nós, cada um com o volume `nX-data` em `/data`;
   `docker compose down -v` apaga os dados; dentro do contêiner o nó escuta em `0.0.0.0`,
   e só a API é publicada no host, em `127.0.0.1:8081–8084`). A imagem roda como `nobody`;
