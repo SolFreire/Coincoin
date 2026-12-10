@@ -73,7 +73,7 @@ func Markdown(label string, run *Run) string {
 	var b strings.Builder
 	cfg := run.Config
 	fmt.Fprintf(&b, "# Experimento: %s\n\n", label)
-	fmt.Fprintf(&b, "- Início: %s\n", run.Start.Format(time.RFC3339))
+	fmt.Fprintf(&b, "- Início: %s (unix ms %d; os tempos dos CSVs contam daqui)\n", run.Start.Format(time.RFC3339), run.Start.UnixMilli())
 	fmt.Fprintf(&b, "- Nós: %s\n", strings.Join(cfg.Nodes, ", "))
 	fmt.Fprintf(&b, "- Carga: %d workers em laço fechado, %s de carga + até %s de espera, %d CC por transferência\n\n",
 		cfg.Workers, cfg.Duration, cfg.Drain, cfg.Amount)

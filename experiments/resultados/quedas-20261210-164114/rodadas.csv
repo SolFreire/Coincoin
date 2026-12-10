@@ -1,0 +1,7 @@
+rotulo,workers,duracao_s,enviadas,confirmadas,falharam,recusadas,sem_confirmacao,confirmadas_por_s,p50_ms,p95_ms,max_ms,blocos,maior_parada_ms,invariantes
+um-r1,4,60.0,2031,2031,0,0,0,33.85,73,114,3129,533,3250,ok
+dois-r1,4,60.0,1209,1209,0,0,0,20.15,89,117,20700,311,20749,ok
+um-r2,4,60.0,2535,2535,0,0,0,42.25,47,111,3116,639,3250,ok
+dois-r2,4,60.0,1303,1303,0,0,0,21.72,87,116,26879,333,26749,ok
+um-r3,4,60.0,2051,2051,0,0,0,34.18,71,113,3130,527,3250,ok
+dois-r3,4,60.0,1349,1349,0,0,0,22.48,70,112,20749,343,20748,ok

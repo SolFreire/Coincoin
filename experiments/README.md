@@ -27,12 +27,16 @@ Com `-summary arquivo.csv`, cada rodada acrescenta uma linha com seus números a
 | Script | Fase | O que faz |
 |---|---|---|
 | `linha-de-base.sh` | 8b | Rede saudável no Docker, 1 a 16 workers, 3 repetições; cada rodada numa rede nova (`down -v`) |
+| `quedas.sh` | 8c | 4 workers por 60 s; cenário `um` (n3 cai e volta) e `dois` (n3 e n4 caem, voltam um de cada vez); 3 repetições; guarda `eventos.csv` e `nos.log.gz` (leia com `zgrep`) |
 
 ## Resultados
 
 - 8b, linha de base: `resultados/linha-de-base-20261210-162222/analise.md`. Até 16 workers a
   vazão cresce linear (≈ 12 confirmadas/s por worker, 188/s com 16) e a latência fica em
   ~90 ms (p95 ~110 ms), dominada pelo `IdleCheckInterval` de 100 ms; invariantes ok nas 15 rodadas.
+- 8c, quedas: `resultados/quedas-20261210-164114/analise.md`. Com 1 nó fora a cadeia anda com
+  paradas de ~3,1 s a cada 4 alturas (proponente morto); com 2 fora ela para sem divergir e
+  volta ~5,7 s depois do quórum voltar (reconexão + sincronização); invariantes ok nas 6 rodadas.
 
 ## O que é medido
 
