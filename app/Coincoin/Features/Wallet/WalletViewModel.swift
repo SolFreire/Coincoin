@@ -41,6 +41,13 @@ final class WalletViewModel: ObservableObject {
         SendViewModel(tracker: tracker, wallet: wallet, available: snapshot?.availableBalance ?? Amount(0))
     }
 
+    func keepUpdated(every interval: Duration) async {
+        while !Task.isCancelled {
+            await load()
+            try? await Task.sleep(for: interval)
+        }
+    }
+
     func load() async {
         guard !isLoading else { return }
         isLoading = true

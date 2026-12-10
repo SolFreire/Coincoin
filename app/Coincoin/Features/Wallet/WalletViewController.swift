@@ -15,6 +15,8 @@ final class WalletViewController: UIViewController {
     private let recentList = UIStackView()
     private let emptyLabel = UILabel()
     private var rowTransactions: [ObjectIdentifier: TransactionSummary] = [:]
+    private var updates: Task<Void, Never>?
+    private static let updateInterval: Duration = .seconds(5)
 
     init(viewModel: WalletViewModel) {
         self.viewModel = viewModel
@@ -31,7 +33,18 @@ final class WalletViewController: UIViewController {
         view.backgroundColor = .background
         buildLayout()
         bind()
-        Task { await viewModel.load() }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        updates?.cancel()
+        updates = Task { [viewModel] in await viewModel.keepUpdated(every: Self.updateInterval) }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        updates?.cancel()
+        updates = nil
     }
 
     // MARK: - Layout

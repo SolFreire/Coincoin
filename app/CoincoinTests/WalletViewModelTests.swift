@@ -32,6 +32,45 @@ struct WalletViewModelTests {
             now: { Self.fixedNow })
     }
 
+    func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<200 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
+    }
+
+    // MARK: - Atualização automática
+
+    @Test func atualizaSozinhaQuandoSaiUmBloco() async throws {
+        let node = MockNodeClient(balances: [Self.alice: Amount(100)])
+        let viewModel = viewModel(node)
+        let updates = Task { await viewModel.keepUpdated(every: .milliseconds(10)) }
+        try await waitUntil { viewModel.snapshot?.height == 0 }
+
+        let payload = TransferPayload(to: Self.bob, amount: Amount(30), nonce: 0)
+        _ = try await node.submit(Self.aliceSigner.envelope(for: payload))
+        await node.mineBlock(at: Self.fixedNow)
+
+        try await waitUntil { viewModel.snapshot?.height == 1 }
+        #expect(viewModel.snapshot?.availableBalance == Amount(70))
+        updates.cancel()
+        await updates.value
+    }
+
+    @Test func paraDeConsultarQuandoCancelada() async throws {
+        let node = MockNodeClient(balances: [Self.alice: Amount(100)])
+        let viewModel = viewModel(node)
+        let updates = Task { await viewModel.keepUpdated(every: .milliseconds(10)) }
+        try await waitUntil { viewModel.snapshot != nil }
+
+        updates.cancel()
+        await updates.value
+        await node.mineBlock(at: Self.fixedNow)
+        try await Task.sleep(for: .milliseconds(50))
+
+        #expect(viewModel.snapshot?.height == 0)
+    }
+
     // MARK: - Carregamento
 
     @Test func carregaSaldoNoEHistorico() async throws {

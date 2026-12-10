@@ -44,6 +44,8 @@ privada, assina transações localmente e consulta os nós pela API HTTP.
   - se algum nó pode ter recebido o pedido, o erro final é de resultado desconhecido.
 - `TransactionTracker` (máquina de estados da transação, persistência em disco, write-ahead).
 - Saldo disponível = saldo confirmado − saídas pendentes. Depósitos pendentes não contam.
+- A Carteira se atualiza sozinha a cada 5 s enquanto está visível (`keepUpdated`, polling:
+  o contrato não tem push). Começa em `viewWillAppear`, é cancelada em `viewDidDisappear`.
 
 ## Demonstração ou rede de verdade (`App/NodeSource`)
 - Sem a variável de ambiente `COINCOIN_NODES`, o app abre a demonstração (`DemoEnvironment`).
