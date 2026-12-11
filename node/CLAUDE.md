@@ -140,5 +140,6 @@ scripts/             rede-local.sh: sobe N nós no loopback
   e só a API é publicada no host, em `127.0.0.1:8081–8084`). A imagem roda como `nobody`;
   o `iptables` e o `tc` (netem) dos experimentos rodam com `docker compose exec -u root` e `cap_add: NET_ADMIN`.
 - Falhas: `pkill -9 -f 'coincoin-node -id n3'` (queda) e `pkill -STOP`/`-CONT` (par calado).
-- Bizantino: `BIZANTINO=n4=equivocate scripts/rede-local.sh` (ou `n4=silent`). Procure
+- Bizantino: `BIZANTINO=n4=equivocate scripts/rede-local.sh` (ou `n4=silent`); no Docker,
+  `BIZANTINO_N4=equivocate docker compose -f deploy/docker-compose.yml up -d`. Procure
   `equivocação detectada` e `bloco decidido` nos logs.

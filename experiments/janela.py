@@ -23,6 +23,7 @@ LOG_EVENTS = {
     "suspeitas": "par suspeito",
     "suspeitas_falsas": "a suspeita era falsa",
     "desconectados": "par desconectado",
+    "equivocacoes_detectadas": "equivocação detectada",
 }
 LINE = re.compile(r'time=(\S+) level=\S+ msg="([^"]+)"')
 

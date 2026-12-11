@@ -11,7 +11,7 @@ services:
     <<: *node
     hostname: n1
     command: ["-id", "n1", "-listen", "0.0.0.0:7000", "-api", "0.0.0.0:8080", "-data", "/data",
-              "-peers", "n2@n2:7000,n3@n3:7000,n4@n4:7000"]
+              "-peers", "n2@n2:7000,n3@n3:7000,n4@n4:7000", "-byzantine", "${BIZANTINO_N1:-}"]
     ports: ["127.0.0.1:8081:8080"]
     volumes: ["n1-data:/data"]
 
@@ -19,7 +19,7 @@ services:
     <<: *node
     hostname: n2
     command: ["-id", "n2", "-listen", "0.0.0.0:7000", "-api", "0.0.0.0:8080", "-data", "/data",
-              "-peers", "n1@n1:7000,n3@n3:7000,n4@n4:7000"]
+              "-peers", "n1@n1:7000,n3@n3:7000,n4@n4:7000", "-byzantine", "${BIZANTINO_N2:-}"]
     ports: ["127.0.0.1:8082:8080"]
     volumes: ["n2-data:/data"]
 
@@ -27,7 +27,7 @@ services:
     <<: *node
     hostname: n3
     command: ["-id", "n3", "-listen", "0.0.0.0:7000", "-api", "0.0.0.0:8080", "-data", "/data",
-              "-peers", "n1@n1:7000,n2@n2:7000,n4@n4:7000"]
+              "-peers", "n1@n1:7000,n2@n2:7000,n4@n4:7000", "-byzantine", "${BIZANTINO_N3:-}"]
     ports: ["127.0.0.1:8083:8080"]
     volumes: ["n3-data:/data"]
 
@@ -35,7 +35,7 @@ services:
     <<: *node
     hostname: n4
     command: ["-id", "n4", "-listen", "0.0.0.0:7000", "-api", "0.0.0.0:8080", "-data", "/data",
-              "-peers", "n1@n1:7000,n2@n2:7000,n3@n3:7000"]
+              "-peers", "n1@n1:7000,n2@n2:7000,n3@n3:7000", "-byzantine", "${BIZANTINO_N4:-}"]
     ports: ["127.0.0.1:8084:8080"]
     volumes: ["n4-data:/data"]
 

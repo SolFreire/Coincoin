@@ -1,7 +1,7 @@
-rodada,janela_s,blocos_antes_por_s,blocos_na_janela,conf_por_s_antes,conf_por_s_janela,conf_por_s_depois,p50_janela_ms,p95_janela_ms,max_janela_ms,primeiro_bloco_apos_fim_ms,prazo_proposta,nova_rodada,suspeitas,suspeitas_falsas,desconectados
-dois-r1,10.6-45.2,11.5,17,44.0,1.9,46.0,90,20700,20700,2252,12,12,0,0,2
-dois-r2,9.4-44.4,14.6,12,57.1,1.4,46.2,88,26876,26879,1551,14,12,0,0,2
-dois-r3,10.2-45.2,14.9,21,58.3,2.2,45.9,88,20749,20749,2289,12,12,0,0,2
-um-r1,9.9-35.0,14.8,30,57.7,4.5,53.8,89,3118,3129,1262,24,21,0,0,0
-um-r2,9.4-34.4,13.8,31,55.4,4.5,74.4,84,3113,3116,1337,24,21,0,0,0
-um-r3,10.2-35.3,14.9,29,57.0,4.5,54.9,89,3123,3130,1446,24,21,0,0,0
+rodada,janela_s,blocos_antes_por_s,blocos_na_janela,conf_por_s_antes,conf_por_s_janela,conf_por_s_depois,p50_janela_ms,p95_janela_ms,max_janela_ms,primeiro_bloco_apos_fim_ms,prazo_proposta,nova_rodada,suspeitas,suspeitas_falsas,desconectados,equivocacoes_detectadas
+dois-r1,10.6-45.2,11.5,17,44.0,1.9,46.0,90,20700,20700,2252,12,12,0,0,2,0
+dois-r2,9.4-44.4,14.6,12,57.1,1.4,46.2,88,26876,26879,1551,14,12,0,0,2,0
+dois-r3,10.2-45.2,14.9,21,58.3,2.2,45.9,88,20749,20749,2289,12,12,0,0,2,0
+um-r1,9.9-35.0,14.8,30,57.7,4.5,53.8,89,3118,3129,1262,24,21,0,0,0,0
+um-r2,9.4-34.4,13.8,31,55.4,4.5,74.4,84,3113,3116,1337,24,21,0,0,0,0
+um-r3,10.2-35.3,14.9,29,57.0,4.5,54.9,89,3123,3130,1446,24,21,0,0,0,0

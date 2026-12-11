@@ -30,6 +30,7 @@ Com `-summary arquivo.csv`, cada rodada acrescenta uma linha com seus números a
 | `quedas.sh` | 8c | 4 workers por 60 s; cenário `um` (n3 cai e volta) e `dois` (n3 e n4 caem, voltam um de cada vez); 3 repetições; guarda `eventos.csv` e `nos.log.gz` (leia com `zgrep`) |
 | `particoes.sh` | 8d | `iptables DROP` entre grupos dos 10 s aos 30 s: `meio` ({n1,n2} \| {n3,n4}) e `isolado` ({n1,n2,n3} \| {n4}); 3 repetições |
 | `rede-lenta.sh` | 8e | `tc netem` só no tráfego entre nós dos 10 s aos 40 s: `atraso` (100 ± 20 ms), `perda` (10%), `extremo` (2,5 s, acima do `TimeoutPropose`) e `lento` (2,5 s só no n4); 3 repetições |
+| `bizantino.sh` | 8f | Validador bizantino a rodada inteira (`BIZANTINO_N4=…` no `docker-compose.yml`): `calado` (n4 silent), `equivoca` (n4 equivocate) e `dois` (n3 e n4 equivocate, além de f); 3 repetições |
 
 O comum dos scripts de falha (rede nova, injeção no tempo certo, logs, `eventos.csv`) fica em `lib.sh`.
 Rode os lotes com o Mac na tomada e a tampa aberta: o `lib.sh` impede o sono por inatividade
@@ -56,6 +57,10 @@ nos logs) e grava `<lote>/janela.csv`.
   troca perda por atraso); com 2,5 s, acima do `TimeoutPropose`, sai 1 bloco em 29 s até os
   prazos crescerem (sincronia parcial); um validador lento (3,8/s) é pior que um morto (4,5/s);
   invariantes ok nas 13 rodadas (`lento-r3` descartada: o Mac dormiu).
+- 8f, bizantinos: `resultados/bizantino-20261211-101137/analise.md`. Um n4 calado custa o mesmo
+  que um morto (4,6/s); um n4 equivocador (f = 1) deixa 530–800 provas assinadas e não quebra
+  nada (27–36/s); dois equivocadores (f + 1) derrubam a vazão para 12–19/s sem divergir, porque o
+  ataque não é coordenado: a garantia acaba, mas não foi explorada; invariantes ok nas 9 rodadas.
 
 ## O que é medido
 

@@ -4,6 +4,8 @@
 #   plan <cenário>   imprime linhas "<segundo> <ação> <argumentos>", em ordem
 #   apply <ação> <argumentos...>   aplica uma linha do plano (sem stdin: "docker compose exec"
 #                                  leria o resto do plano)
+# e, se quiser, prepare <cenário> (roda antes de subir a rede de cada rodada; ex.: exportar
+# BIZANTINO_N4, que o docker-compose.yml passa ao -byzantine)
 # e chama: run_batch <nome> "<cenários>" <repetições> <workers> <duração>
 #
 # PRIMEIRA=<n> numera as repetições a partir de n (para repor uma rodada sem repetir o rótulo).
@@ -61,6 +63,7 @@ run_batch() {
 			mkdir -p "$run_dir"
 			echo "=== $label: rede nova, $workers workers por $duration"
 			compose down -v --remove-orphans >/dev/null 2>&1
+			if declare -F prepare >/dev/null; then prepare "$scenario"; fi
 			compose up -d >/dev/null 2>&1
 			wait_healthy
 
