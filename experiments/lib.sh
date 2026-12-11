@@ -6,6 +6,7 @@
 #                                  leria o resto do plano)
 # e chama: run_batch <nome> "<cenários>" <repetições> <workers> <duração>
 #
+# PRIMEIRA=<n> numera as repetições a partir de n (para repor uma rodada sem repetir o rótulo).
 # Cada rodada começa de uma rede nova (docker compose down -v APAGA os volumes nX-data).
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,7 +29,7 @@ wait_healthy() {
 }
 
 # inject <cenário>: aplica o plano contando a partir de $launched; grava
-# "unix_ms do início,ação,args,quanto a ação levou em ms"
+# "unix_ms do início,ação,args,quanto a ação levou em ms,quanto começou atrasada em ms"
 inject() {
 	local at action args target
 	while read -r at action args; do
@@ -37,7 +38,7 @@ inject() {
 		local began; began="$(now_ms)"
 		apply "$action" $args < /dev/null
 		args="${args//,/+}"
-		echo "$began,$action,${args// //},$(($(now_ms) - began))"
+		echo "$began,$action,${args// //},$(($(now_ms) - began)),$((began - target))"
 	done < <(plan "$1")
 }
 
@@ -49,9 +50,11 @@ run_batch() {
 	(cd "$root/node" && go build -o "$exp" ./cmd/coincoin-exp)
 	compose build --quiet
 	trap 'compose down -v --remove-orphans >/dev/null 2>&1 || true' EXIT
+	# com a tela apagada o macOS desacelera o laço do inject (visto no 8e): mantém o Mac acordado
+	command -v caffeinate >/dev/null && caffeinate -di -w $$ &
 
-	local rep scenario label run_dir pid start
-	for rep in $(seq 1 "$reps"); do
+	local rep scenario label run_dir pid start first="${PRIMEIRA:-1}"
+	for rep in $(seq "$first" $((first + reps - 1))); do
 		for scenario in $scenarios; do
 			label="$scenario-r$rep"
 			run_dir="$out/$label"
@@ -70,7 +73,7 @@ run_batch() {
 			compose logs --no-color --timestamps 2>&1 | gzip -9 > "$run_dir/nos.log.gz"
 			# converte para ms desde o início da carga, a mesma régua dos CSVs
 			start="$(sed -n 's/.*unix ms \([0-9]*\).*/\1/p' "$run_dir"/*/resumo.md | head -1)"
-			{ echo "t_ms,acao,alvo,levou_ms"; awk -F, -v s="$start" '{print $1-s","$2","$3","$4}' "$run_dir/eventos-abs.csv"; } > "$run_dir/eventos.csv"
+			{ echo "t_ms,acao,alvo,levou_ms,atrasou_ms"; awk -F, -v s="$start" '{print $1-s","$2","$3","$4","$5}' "$run_dir/eventos-abs.csv"; } > "$run_dir/eventos.csv"
 			rm -f "$run_dir/eventos-abs.csv"
 			grep -E '^\| (Acordo|Sem dup|Confirmadas|Conserv)' "$run_dir/saida.txt" | cut -d'|' -f2,3
 		done

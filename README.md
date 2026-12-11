@@ -11,7 +11,7 @@ desenvolvida como projeto da disciplina de Sistemas Distribuídos (IFCE).
 | `node/` | Nó validador em Go | Malha, gossip, consenso bizantino (Tendermint, n = 4, f = 1), API completa e persistência |
 | `api/` | Contrato HTTP entre app e nó: a fonte da verdade | Rascunho |
 | `deploy/` | Docker Compose da rede de nós | 4 nós em contêineres e experimento de ligação cortada |
-| `experiments/` | Scripts e resultados dos experimentos de falha | Ferramenta de medição pronta (`coincoin-exp`); experimentos a seguir |
+| `experiments/` | Scripts e resultados dos experimentos de falha | Linha de base, quedas, partições e rede lenta medidas (8b–8e); falta o bizantino sob carga e o relatório |
 | `testvectors/` | Chave, payload e assinatura de referência (gerados pelo app) | Gerados; falta o nó conferir |
 | `docs/` | Relatório e registro de decisões | Em andamento |
 

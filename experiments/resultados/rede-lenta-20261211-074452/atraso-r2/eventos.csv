@@ -1,0 +1,3 @@
+t_ms,acao,alvo,levou_ms
+9946,slow,n1+n2+n3+n4/delay/100ms/20ms/distribution/normal,953
+39981,clear,,486

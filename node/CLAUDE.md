@@ -138,7 +138,7 @@ scripts/             rede-local.sh: sobe N nós no loopback
 - Docker: `deploy/docker-compose.yml` (4 nós, cada um com o volume `nX-data` em `/data`;
   `docker compose down -v` apaga os dados; dentro do contêiner o nó escuta em `0.0.0.0`,
   e só a API é publicada no host, em `127.0.0.1:8081–8084`). A imagem roda como `nobody`;
-  o `iptables` do experimento roda com `docker compose exec -u root` e `cap_add: NET_ADMIN`.
+  o `iptables` e o `tc` (netem) dos experimentos rodam com `docker compose exec -u root` e `cap_add: NET_ADMIN`.
 - Falhas: `pkill -9 -f 'coincoin-node -id n3'` (queda) e `pkill -STOP`/`-CONT` (par calado).
 - Bizantino: `BIZANTINO=n4=equivocate scripts/rede-local.sh` (ou `n4=silent`). Procure
   `equivocação detectada` e `bloco decidido` nos logs.
