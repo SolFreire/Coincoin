@@ -42,6 +42,12 @@ nos logs) e grava `<lote>/janela.csv`.
 
 ## Resultados
 
+Relatório da fase 8 (LaTeX): `docs/relatorio-fase8/`; metodologia no ADR 0022. Para refazer a
+tabela e as figuras:
+`python3 experiments/consolidar.py` (gera `resultados/consolidado.csv` e `resultados/resumo.csv`)
+e `experiments/.venv/bin/python experiments/graficos.py` (crie o venv com
+`python3 -m venv experiments/.venv && experiments/.venv/bin/pip install -r experiments/requirements.txt`).
+
 - 8b, linha de base: `resultados/linha-de-base-20261210-162222/analise.md`. Até 16 workers a
   vazão cresce linear (≈ 12 confirmadas/s por worker, 188/s com 16) e a latência fica em
   ~90 ms (p95 ~110 ms), dominada pelo `IdleCheckInterval` de 100 ms; invariantes ok nas 15 rodadas.

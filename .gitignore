@@ -76,3 +76,12 @@ keys/
 
 # ── Claude Code: configurações pessoais ─────────────────────────
 .claude/settings.local.json
+
+# ── Experimentos e relatório (fase 8) ───────────────────────────
+.venv/
+*.aux
+*.bbl
+*.blg
+*.synctex.gz
+*.fdb_latexmk
+*.fls

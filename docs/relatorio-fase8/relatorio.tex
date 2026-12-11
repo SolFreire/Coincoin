@@ -1,0 +1,372 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage{cite}
+\graphicspath{{figuras/}}
+
+\begin{document}
+
+\title{Segurança e vivacidade sob falhas em uma blockchain permissionada com consenso Tendermint: um estudo experimental}
+
+\author{\IEEEauthorblockN{[Nome da autora]}
+\IEEEauthorblockA{Engenharia de Computação\\
+Instituto Federal do Ceará (IFCE)\\
+[e-mail]}}
+
+\maketitle
+
+\begin{abstract}
+Avaliamos experimentalmente o Coincoin, uma blockchain permissionada com quatro validadores
+($n = 4$, $f = 1$) e consenso bizantino Tendermint, sob seis classes de falha: queda de
+validadores, partição de rede, atraso, perda de pacotes, validador lento e validadores
+bizantinos. Em 49 rodadas de 60~s com carga em laço fechado (48 válidas), nenhuma violou os
+invariantes de segurança (acordo entre réplicas, ausência de duplicação, persistência das
+confirmações e conservação dos saldos), inclusive com dois validadores bizantinos, acima do
+limite $f$. A vivacidade, por outro lado, dependeu de três condições: haver quórum de $2f + 1$
+validadores conectados, os prazos do consenso superarem o atraso da rede e o proponente da vez
+cumprir seu prazo. Um validador lento ou calado custou tanto quanto um validador caído, e um nó
+isolado na minoria continuou respondendo ao cliente com dados desatualizados, fazendo-o esperar
+até 23~s. Dados, scripts e figuras são reprodutíveis a partir do repositório.
+\end{abstract}
+
+\begin{IEEEkeywords}
+consenso bizantino, Tendermint, injeção de falhas, sincronia parcial, blockchain permissionada
+\end{IEEEkeywords}
+
+\section{Introdução}
+
+Protocolos de consenso tolerantes a falhas bizantinas (BFT) garantem que réplicas honestas
+concordem sobre uma sequência de blocos mesmo que até $f$ de $n \geq 3f + 1$ participantes se
+comportem de forma arbitrária~\cite{lamport1982byzantine,castro1999pbft}. Como nenhum algoritmo
+determinístico decide em um sistema totalmente assíncrono com uma única falha~\cite{fischer1985flp},
+esses protocolos separam duas propriedades: a \emph{segurança} vale sempre, enquanto a
+\emph{vivacidade} só é garantida depois que a rede passa a respeitar um limite de atraso
+desconhecido, o modelo de sincronia parcial~\cite{dwork1988partial}.
+
+Essas garantias são enunciadas em termos assintóticos. Este trabalho mede o que elas significam
+na prática para uma implementação didática: quanto tempo a cadeia para, como a latência
+percebida pelo cliente muda e quais falhas são mais caras. As perguntas são:
+\begin{itemize}
+  \item \textbf{Q1}: os invariantes de segurança se mantêm sob cada classe de falha?
+  \item \textbf{Q2}: quanto cada falha custa em vazão e latência, e quanto tempo leva a recuperação?
+  \item \textbf{Q3}: quais mecanismos do protocolo e da implementação explicam esses custos?
+\end{itemize}
+
+\section{Sistema avaliado}
+
+O Coincoin é composto de nós validadores escritos em Go, usando só a biblioteca padrão, e de um
+cliente leve para iOS. Cada nó mantém uma conexão TCP com cada par, um detector de falhas por
+\emph{heartbeat} (intervalo de 1~s; par suspeito após 3~s de silêncio e desconectado após 6~s),
+difusão de transações por \emph{gossip} com antientropia, e um log de blocos em disco gravado
+com \texttt{fsync} antes de o bloco ser aplicado.
+
+O consenso segue o algoritmo~1 do Tendermint~\cite{buchman2018tendermint}. Cada altura tem
+rodadas com três fases (proposta, \emph{prevote} e \emph{precommit}); o proponente gira por
+altura e rodada, e o quórum é $n - f = 3$. Os prazos são de 2~s para a proposta e 1~s para
+prevote e precommit, cada um acrescido de $\Delta = 500$~ms por rodada. Um validador só inicia
+uma altura quando tem transação pendente, verificando a cada 100~ms: não há blocos vazios. Cada
+bloco decidido leva um certificado com as assinaturas ECDSA P-256 dos precommits.
+
+Para os experimentos, o nó aceita \texttt{-byzantine silent} (acompanha a cadeia, mas nunca
+propõe nem vota) e \texttt{-byzantine equivocate} (envia duas propostas por rodada, uma para
+cada metade dos pares, e votos contraditórios). Mensagens conflitantes assinadas pelo mesmo
+validador são registradas como prova de equivocação.
+
+\section{Metodologia}
+
+\subsection{Ambiente}
+Todos os experimentos rodaram em 10 e 11 de dezembro de 2026, em um único computador (Apple
+M5, macOS 26.6.2) com OrbStack (Docker 29.8.2, kernel Linux 7.2.12). Cada validador roda em um
+contêiner próprio, numa rede de \emph{bridge}, e só a API HTTP é publicada no hospedeiro.
+
+\subsection{Carga e métricas}
+A ferramenta \texttt{coincoin-exp} gera carga em \emph{laço fechado}: cada um dos $w$
+\emph{workers} assina uma transferência, envia e consulta o estado a cada 20~ms até a
+confirmação; só então envia a próxima. Cada worker tem conta própria (sem conflito de nonce) e
+fica preso a um nó, mudando de nó apenas em erro de conexão. Uma transação não encontrada é
+reenviada com os mesmos bytes (envio idempotente). A carga dura 60~s, e há até 40~s de drenagem
+para as pendentes.
+
+Mede-se a latência de confirmação (do envio ao estado \texttt{confirmed}), a vazão (confirmadas
+por segundo) e, a cada 250~ms, a altura e o estado de cada nó. Para as falhas, define-se a
+\emph{janela de falha}, do fim da aplicação da falha ao início de sua remoção, e calcula-se a
+vazão das transações enviadas dentro dela. Os eventos de consenso e do detector de falhas são
+contados nos logs dos nós.
+
+Ao fim de cada rodada são conferidos quatro invariantes: \textbf{acordo} (mesmo bloco em cada
+altura em todos os nós que a têm), \textbf{sem duplicação} (nenhuma transação aplicada duas
+vezes), \textbf{confirmadas estão na cadeia} (toda transação dada como confirmada está num
+bloco) e \textbf{conservação} (a soma dos saldos permanece 1\,000\,000).
+
+\subsection{Injeção de falhas}
+As falhas são injetadas de fora do nó, sem alterar seu código, por um roteiro com tempos fixos
+contados do início da carga. Todas as falhas, exceto as bizantinas, começam por volta de 10~s:
+\begin{itemize}
+  \item \textbf{Quedas (8c)}: \texttt{docker compose kill} e \texttt{start}. No cenário
+  \emph{um}, n3 cai aos 10~s e volta aos 35~s. No cenário \emph{dois}, n3 cai aos 10~s e n4 aos
+  20~s; eles voltam aos 35~s e 45~s.
+  \item \textbf{Partições (8d)}: regras \texttt{iptables DROP} nos dois sentidos entre grupos,
+  dos 10~s aos 30~s: \{n1,n2\}\,|\,\{n3,n4\} (\emph{meio}) e \{n1,n2,n3\}\,|\,\{n4\}
+  (\emph{isolado}).
+  \item \textbf{Rede degradada (8e)}: \texttt{tc netem}~\cite{hemminger2005netem} na saída de
+  cada nó, filtrado para os IPs dos outros nós, dos 10~s aos 40~s:
+  \begin{itemize}
+    \item \emph{atraso}: 100$\pm$20~ms;
+    \item \emph{perda}: 10\%;
+    \item \emph{extremo}: 2,5~s, acima do prazo de proposta;
+    \item \emph{lento}: 2,5~s só no n4.
+  \end{itemize}
+  \item \textbf{Bizantinos (8f)}: escolhidos na subida e válidos na rodada inteira:
+  \begin{itemize}
+    \item \emph{calado}: n4 \texttt{silent};
+    \item \emph{equivoca}: n4 \texttt{equivocate};
+    \item \emph{dois}: n3 e n4 \texttt{equivocate}, isto é, $f + 1$ bizantinos.
+  \end{itemize}
+\end{itemize}
+Nas partições e na rede degradada o cliente nunca é afetado, de modo que se mede o custo no
+consenso e não na rede do cliente.
+
+\subsection{Repetições e validade das rodadas}
+Cada cenário foi repetido três vezes, cada rodada numa rede nova, com os volumes apagados e a
+cadeia recomeçando do gênese. Uma rodada é descartada quando a falha não seguiu o roteiro. Isso
+ocorreu uma vez: o computador entrou em repouso durante a rodada \emph{lento-r3}, e a remoção
+da falha atrasou 41~s. A rodada foi mantida nos dados, marcada como inválida, e reposta por
+\emph{lento-r4}. A partir daí, o roteiro passou a registrar o atraso de cada evento em relação
+ao plano; nas 10 rodadas com esse registro, o maior atraso foi de 113~ms.
+
+\section{Resultados}
+
+\subsection{Q1: segurança}
+Os quatro invariantes valeram em todas as 49 rodadas. Nenhuma transação falhou, foi recusada
+ou ficou sem confirmação ao fim da drenagem. Em nenhum cenário dois nós registraram blocos
+diferentes na mesma altura. Isso inclui a partição 2$\times$2, em que nenhum lado tinha quórum,
+e o cenário com dois validadores equivocadores.
+
+\subsection{Linha de base}
+A Fig.~\ref{fig:base} mostra a rede saudável. A vazão cresce linearmente com o número de
+workers (12,8 confirmadas/s por worker, 188/s com 16), e as latências ficam estáveis (p50 de
+cerca de 88~ms, p95 de cerca de 110~ms). Com carga em laço fechado, a vazão é limitada pela
+latência e não pela capacidade~\cite{schroeder2006openclosed}: a saturação não foi atingida. A
+latência é dominada pelo intervalo de 100~ms com que o validador verifica se há transações; as
+três fases do consenso numa rede local custam poucos milissegundos.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{linha-de-base.pdf}
+\caption{Linha de base (8b): vazão e latência por número de workers. Média de 3 rodadas; as
+barras vão do mínimo ao máximo.}
+\label{fig:base}
+\end{figure}
+
+\subsection{Q2: custo de cada falha}
+A Tabela~\ref{tab:janela} e a Fig.~\ref{fig:janela} resumem a vazão na janela de falha, a
+comparar com 54,1 confirmadas/s da linha de base com 4 workers. A Fig.~\ref{fig:tempo} mostra a
+altura da cadeia ao longo do tempo em rodadas representativas, e a Fig.~\ref{fig:cdf} a
+distribuição das latências.
+
+\begin{table}[t]
+\caption{Vazão e latência na janela de falha (4 workers; média de 3 rodadas, faixa entre
+colchetes).}
+\label{tab:janela}
+\centering
+\footnotesize
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Exp. & Cenário & Confirm./s & p95 (s) \\
+\midrule
+8b & saudável (60~s inteiros) & 54,1 & 0,11 \\
+8c & queda de 1 & 4,5 & 3,1 \\
+8c & queda de 2 & 1,8 & [20,7; 26,9] \\
+8d & partição 2$\times$2 & 0 & --- \\
+8d & partição 3$\times$1 & 3,1 & 3,1 \\
+8e & atraso 100~ms & 5,3 & [0,81; 0,86] \\
+8e & perda 10\% & 43,9 & 0,20 \\
+8e & atraso 2,5~s & 0,1 & [4,9; 22,6] \\
+8e & n4 com atraso 2,5~s & 3,8 & 3,4 \\
+8f & n4 calado & 4,6 & 3,1 \\
+8f & n4 equivocador & 26,4 & [0,11; 2,1] \\
+8f & 2 equivocadores & 15,5 & 2,1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{vazao-na-falha.pdf}
+\caption{Vazão na janela de falha por cenário, em escala logarítmica. A faixa cinza é a linha de
+base com 4 workers (mínimo a máximo); a linha tracejada, a sua média.}
+\label{fig:janela}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{linhas-do-tempo.pdf}
+\caption{Altura da cadeia ao longo de rodadas representativas. A área cinza é a janela de falha
+e as linhas pontilhadas são os eventos injetados. Em (c) e (f) aparece também o n4.}
+\label{fig:tempo}
+\end{figure*}
+
+\textbf{Quedas.} Com um validador caído, a cadeia segue com o quórum restante. A cada quatro
+alturas, porém, o proponente é o nó caído, e os demais esperam o prazo de proposta e uma rodada
+nova: paradas de 3,25~s, um p95 de 3,1~s e uma vazão de 4,5/s na janela. Com dois caídos não há
+quórum e a cadeia para sem divergir (Fig.~\ref{fig:tempo}a). A volta ocorre cerca de 5,7~s depois
+de o quórum voltar, assim decomposta:
+\begin{itemize}
+  \item cerca de 10~ms para recuperar a cadeia do disco;
+  \item cerca de 1,5~s para reconectar;
+  \item cerca de 3~s para sincronizar pelo anúncio periódico de altura;
+  \item cerca de 1~s para decidir.
+\end{itemize}
+
+\textbf{Partições.} No 2$\times$2 nenhum lado decide; a cadeia para cerca de 22~s e volta
+2,9--4,0~s depois de a rede ser religada (Fig.~\ref{fig:tempo}b). No 3$\times$1 a maioria
+continua, com as mesmas paradas da queda de um validador, e o n4 fica congelado na altura em que
+a partição o pegou (Fig.~\ref{fig:tempo}c). Para o cliente, porém, o nó isolado é pior que um
+nó caído:
+\begin{itemize}
+  \item ele aceitou transações (HTTP 202) e respondeu \texttt{pending} e \texttt{/health ok};
+  \item por isso o worker preso a ele não trocou de nó e esperou 20--23~s, até a partição acabar;
+  \item um nó caído teria provocado erro de conexão e a troca imediata de nó.
+\end{itemize}
+É a escolha por consistência do lado sem quórum~\cite{gilbert2002cap}, somada a leituras
+desatualizadas servidas pela minoria.
+
+\textbf{Atraso.} Com 100~ms por sentido não houve nenhuma rodada extra; o consenso apenas
+ficou mais lento. A latência subiu para cerca de 750~ms, aproximadamente sete atrasos de um
+sentido: chegar ao proponente, esperar o fim da altura em curso e as três fases. A vazão de
+5,3/s é exatamente a prevista pela lei de Little para um sistema em laço
+fechado~\cite{little1961queuing}: $X = w / R = 4 / 0{,}75~\text{s} \approx 5{,}3$/s.
+
+\textbf{Perda.} Com 10\% de perda, a vazão caiu só cerca de 21\%, e a mediana não mudou. O p95
+dobrou (cerca de 200~ms) e a máxima chegou a 1--2~s, que são tempos de retransmissão do TCP. O
+consenso não registrou nenhuma rodada extra: o canal confiável converte omissão em atraso.
+
+\textbf{Atraso acima do prazo.} Com 2,5~s por sentido, acima do prazo de proposta de 2~s, saiu
+\emph{um} bloco em cerca de 29~s em cada rodada (Fig.~\ref{fig:tempo}e). No traço da altura 160
+de \emph{extremo-r2}:
+\begin{itemize}
+  \item as rodadas 0 e 1, com prazos de 2,0~s e 2,5~s, fracassaram, cada uma custando 8--11~s;
+  \item na rodada 2, com prazo de 3,0~s, a decisão saiu em 7,5~s, isto é, três atrasos de 2,5~s.
+\end{itemize}
+O detector de falhas suspeitou de 5 a 8 pares no instante em que o atraso começou e retirou
+todas as suspeitas em menos de 2~s.
+
+\textbf{Validador lento.} Com só o n4 atrasado, três de cada quatro alturas saíram em cerca de
+100~ms. Na altura do n4, a proposta chegava depois do prazo: o p95 foi de 3,4~s e a vazão de
+3,8/s, um pouco \emph{abaixo} da queda de um validador (4,5/s). Nenhuma suspeita foi registrada
+(Fig.~\ref{fig:tempo}f).
+
+\textbf{Bizantinos.} O n4 calado custou o mesmo que um n4 caído (4,6/s), sem nenhuma suspeita,
+pois continua respondendo aos heartbeats. O n4 equivocador mandou propostas duplas em 105--136
+alturas por rodada. Ainda assim, cerca de 87\% delas decidiram na rodada 0: com três pares, uma
+das versões chega a dois honestos, que, com o voto do próprio n4, formam o quórum. Os nós
+registraram 530--800 provas de equivocação assinadas por rodada. Com dois equivocadores, a vazão
+caiu para 12--19/s, com paradas de até 5,25~s, sem divergência.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{latencia-cdf.pdf}
+\caption{Distribuição acumulada da latência de confirmação: linha de base (todas as
+transações) e transações enviadas dentro da janela de falha em cenários selecionados,
+somando as 3 rodadas.}
+\label{fig:cdf}
+\end{figure}
+
+A Fig.~\ref{fig:cdf} mostra que as falhas com parada periódica produzem uma latência bimodal:
+a maior parte das transações confirma em cerca de 100~ms, e a fração que cai na altura do
+proponente faltoso espera cerca de 3~s.
+
+\section{Discussão (Q3)}
+
+\textbf{Segurança não depende de tempo; vivacidade depende de três coisas.} Os resultados
+separam claramente as duas propriedades. A segurança se manteve em todos os cenários, como
+garante a interseção de quóruns: dois quóruns de 3 em 4 se cruzam em pelo menos 2 nós, e com
+$f = 1$ ao menos um deles é honesto. A vivacidade exigiu três condições:
+\begin{itemize}
+  \item quórum conectado, ausente na queda de dois validadores e na partição 2$\times$2;
+  \item prazos maiores que o atraso, o que não vale no cenário extremo até a rodada 2;
+  \item proponente que cumpre o prazo, o que falha nos cenários de queda, lento e calado.
+\end{itemize}
+
+\textbf{O proponente faltoso é o custo dominante.} Em quatro cenários diferentes (queda de um,
+3$\times$1, lento e calado), a vazão na janela ficou entre 3,1 e 4,6/s, governada pelo mesmo
+mecanismo: uma em cada quatro alturas espera o prazo de 2~s e uma rodada nova. O tipo da falha
+quase não importa; importa que o proponente da vez não entrega a proposta a tempo.
+
+\textbf{Lento e calado são piores que caído.} O nó caído é percebido imediatamente, porque a
+conexão TCP fecha; o lento e o calado continuam ``vivos'' para o detector. É o limite dos
+detectores de falha não confiáveis~\cite{chandra1996detectors}: um atraso é indistinguível de
+uma falha até a próxima mensagem chegar, e um nó que responde heartbeats mas não participa
+do consenso não é detectado. O mesmo vale para o cliente diante do nó isolado da partição
+3$\times$1.
+
+\textbf{Dois bizantinos sem divergência não refutam o limite.} Com $f + 1 = 2$ equivocadores,
+o cruzamento de dois quóruns pode conter só bizantinos, e a teoria deixa de garantir o acordo.
+Não observar divergência mostra apenas que o comportamento implementado não é um ataque à
+segurança:
+\begin{itemize}
+  \item os dois bizantinos dividem os pares por metades fixas e não se coordenam;
+  \item os honestos repassam as mensagens que recebem, e as duas versões acabam se encontrando.
+\end{itemize}
+Um ataque coordenado, em que cada honesto recebesse só um dos blocos e os votos a favor dele,
+poderia levar n1 e n2 a decidirem blocos diferentes. A diferença entre ``não aconteceu'' e
+``não pode acontecer'' é central para interpretar testes de sistemas distribuídos.
+
+\textbf{Implicações para a implementação.} Os resultados sugerem quatro melhorias, ainda não
+implementadas:
+\begin{itemize}
+  \item um \texttt{/health} que reporte o nó como dessincronizado quando ele não tem quórum de
+  pares ou não vê blocos novos;
+  \item leituras no cliente confirmadas por $f + 1$ nós, ou um limite de tempo para o estado
+  \texttt{pending};
+  \item prazos de proposta adaptativos;
+  \item o uso das provas de equivocação para excluir validadores.
+\end{itemize}
+
+\section{Ameaças à validade}
+
+\begin{itemize}
+  \item \textbf{Ambiente}: todos os nós e o cliente rodam numa única máquina; atraso e perda são
+  emulados pelo kernel. Não há variação de CPU, disco ou rede de um ambiente distribuído real.
+  \item \textbf{Amostra}: três repetições por cenário permitem comparar ordens de grandeza, mas
+  não estimar intervalos de confiança. A própria linha de base com 4 workers variou de 44 a
+  65 confirmadas/s entre rodadas.
+  \item \textbf{Carga}: o laço fechado subestima o efeito de filas que uma carga aberta
+  revelaria~\cite{schroeder2006openclosed}, e só transferências simples foram usadas.
+  \item \textbf{Falhas}:
+  \begin{itemize}
+    \item o netem age só na saída dos nós;
+    \item os bizantinos implementados são só dois e não são coordenados;
+    \item a trava do consenso não é persistida, então reiniciar mais de $f$ validadores no
+    meio de uma altura não foi testado.
+  \end{itemize}
+  \item \textbf{Medição}: a janela de falha começa quando a regra termina de ser aplicada em
+  todos os nós (0,4--1,0~s depois do início). No lote de quedas (8c), o registro antigo dos
+  eventos pode estar deslocado em cerca de 200~ms.
+\end{itemize}
+
+\section{Conclusão}
+
+Em 48 rodadas válidas, cobrindo seis classes de falha, o consenso do Coincoin nunca violou a
+segurança, inclusive além do limite de $f$ bizantinos, embora neste último caso por ausência de
+um ataque coordenado e não por garantia. O custo das falhas ficou concentrado na vivacidade e
+foi explicado por poucos mecanismos: o quórum, a relação entre prazos e atraso, e o proponente
+faltoso. As falhas mais caras para o usuário não foram as mais drásticas, mas as silenciosas: o
+validador lento ou calado e o nó isolado que continua respondendo.
+
+\section*{Reprodutibilidade}
+Scripts em \texttt{experiments/}: \texttt{linha-de-base.sh}, \texttt{quedas.sh},
+\texttt{particoes.sh}, \texttt{rede-lenta.sh} e \texttt{bizantino.sh}. Os dados brutos de cada
+lote ficam em \texttt{experiments/resultados/}: CSVs por transação e por amostra, eventos, logs
+dos nós e uma análise. A tabela consolidada é gerada por \texttt{consolidar.py} e as figuras por
+\texttt{graficos.py}, com \texttt{matplotlib} 3.9.4.
+
+\bibliographystyle{IEEEtran}
+\bibliography{referencias}
+
+\end{document}
