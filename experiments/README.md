@@ -28,6 +28,9 @@ Com `-summary arquivo.csv`, cada rodada acrescenta uma linha com seus números a
 |---|---|---|
 | `linha-de-base.sh` | 8b | Rede saudável no Docker, 1 a 16 workers, 3 repetições; cada rodada numa rede nova (`down -v`) |
 | `quedas.sh` | 8c | 4 workers por 60 s; cenário `um` (n3 cai e volta) e `dois` (n3 e n4 caem, voltam um de cada vez); 3 repetições; guarda `eventos.csv` e `nos.log.gz` (leia com `zgrep`) |
+| `particoes.sh` | 8d | `iptables DROP` entre grupos dos 10 s aos 30 s: `meio` ({n1,n2} \| {n3,n4}) e `isolado` ({n1,n2,n3} \| {n4}); 3 repetições |
+
+O comum dos scripts de falha (rede nova, injeção no tempo certo, logs, `eventos.csv`) fica em `lib.sh`.
 
 ## Resultados
 
